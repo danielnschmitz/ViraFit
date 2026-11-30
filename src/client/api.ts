@@ -267,6 +267,49 @@ export interface AttendanceSession {
   created_at?: string;
 }
 
+export interface AssessmentCircumferences {
+  waist_cm?: number;
+  hip_cm?: number;
+  abdomen_cm?: number;
+  chest_cm?: number;
+  arm_right_cm?: number;
+  arm_left_cm?: number;
+  thigh_right_cm?: number;
+  thigh_left_cm?: number;
+  calf_right_cm?: number;
+  calf_left_cm?: number;
+}
+
+export interface PhysicalAssessment {
+  id: string;
+  organization_id: string;
+  student_id: string;
+  assessment_date: string;
+  methodology: 'pollock_7';
+  sex: 'Masculino' | 'Feminino';
+  age: number;
+  weight_kg: number;
+  height_cm: number;
+  chest_mm: number;
+  midaxillary_mm: number;
+  triceps_mm: number;
+  subscapular_mm: number;
+  abdominal_mm: number;
+  suprailiac_mm: number;
+  thigh_mm: number;
+  sum_skinfolds_mm: number;
+  body_density: number;
+  body_fat_percent: number;
+  fat_mass_kg: number;
+  lean_mass_kg: number;
+  bmi: number;
+  circumferences: AssessmentCircumferences;
+  notes?: string | null;
+  created_by?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export const PHYSIOLOGICAL_ISSUE_OPTIONS: {
   type: PhysiologicalIssueType;
   label: string;

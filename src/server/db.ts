@@ -874,6 +874,36 @@ export async function initDatabase(): Promise<void> {
         created_at TIMESTAMPTZ DEFAULT NOW()
       );
 
+      CREATE TABLE IF NOT EXISTS student_physical_assessments (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+        student_id VARCHAR(36) NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+        assessment_date VARCHAR(20) NOT NULL,
+        methodology VARCHAR(50) NOT NULL DEFAULT 'pollock_7',
+        sex VARCHAR(20) NOT NULL,
+        age INTEGER NOT NULL,
+        weight_kg NUMERIC(6,2) NOT NULL,
+        height_cm NUMERIC(6,2) NOT NULL,
+        chest_mm NUMERIC(6,2) NOT NULL,
+        midaxillary_mm NUMERIC(6,2) NOT NULL,
+        triceps_mm NUMERIC(6,2) NOT NULL,
+        subscapular_mm NUMERIC(6,2) NOT NULL,
+        abdominal_mm NUMERIC(6,2) NOT NULL,
+        suprailiac_mm NUMERIC(6,2) NOT NULL,
+        thigh_mm NUMERIC(6,2) NOT NULL,
+        sum_skinfolds_mm NUMERIC(7,2) NOT NULL,
+        body_density NUMERIC(7,5) NOT NULL,
+        body_fat_percent NUMERIC(5,2) NOT NULL,
+        fat_mass_kg NUMERIC(6,2) NOT NULL,
+        lean_mass_kg NUMERIC(6,2) NOT NULL,
+        bmi NUMERIC(5,2) NOT NULL,
+        circumferences JSONB DEFAULT '{}'::jsonb,
+        notes TEXT,
+        created_by VARCHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+
       CREATE INDEX IF NOT EXISTS idx_users_org ON users(organization_id);
       CREATE INDEX IF NOT EXISTS idx_students_org ON students(organization_id, name);
       CREATE INDEX IF NOT EXISTS idx_muscle_groups_org ON muscle_groups(organization_id, name);
@@ -890,6 +920,7 @@ export async function initDatabase(): Promise<void> {
       CREATE INDEX IF NOT EXISTS idx_workout_overrides_student ON scheduled_workout_overrides(organization_id, student_id);
       CREATE INDEX IF NOT EXISTS idx_attendance_sessions_student ON student_attendance_sessions(organization_id, student_id, session_date);
       CREATE INDEX IF NOT EXISTS idx_attendance_session_items_sess ON student_attendance_session_items(session_id, position);
+      CREATE INDEX IF NOT EXISTS idx_physical_assessments_student ON student_physical_assessments(organization_id, student_id, assessment_date DESC, created_at DESC);
     `);
 
     // Garantir criação do usuário Master padrão ('master' / 'admin123')

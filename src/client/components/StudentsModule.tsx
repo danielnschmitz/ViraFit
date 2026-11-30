@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   ArrowDown,
   ArrowLeft,
@@ -45,6 +46,7 @@ import {
   DAYS_OF_WEEK,
   DAYS_OF_WEEK_SHORT,
   Organization,
+  PhysicalAssessment,
   PhysiologicalIssue,
   SCHEME_TYPES_INFO,
   ScheduleType,
@@ -59,6 +61,7 @@ import {
   formatSchemeSummary,
 } from '../api';
 import { AttendanceSessionRunner } from './AttendanceSessionRunner';
+import { PhysicalAssessmentsModule } from './PhysicalAssessmentsModule';
 import {
   ErrorBox,
   Field,
@@ -140,11 +143,12 @@ export const StudentsModule: React.FC<StudentsModuleProps> = ({ org, initialStud
 
   // Ficha do Aluno Selecionado
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(initialStudentId || null);
-  const [studentTab, setStudentTab] = useState<'agenda' | 'free_workouts' | 'history'>('agenda');
+  const [studentTab, setStudentTab] = useState<'agenda' | 'free_workouts' | 'history' | 'assessments'>('agenda');
   const [studentWorkouts, setStudentWorkouts] = useState<StudentWorkout[]>([]);
   const [scheduledWorkouts, setScheduledWorkouts] = useState<StudentScheduledWorkout[]>([]);
   const [templates, setTemplates] = useState<WorkoutTemplate[]>([]);
   const [attendanceSessions, setAttendanceSessions] = useState<AttendanceSession[]>([]);
+  const [assessments, setAssessments] = useState<PhysicalAssessment[]>([]);
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
   const [loadingStudentData, setLoadingStudentData] = useState(false);
@@ -304,19 +308,30 @@ export const StudentsModule: React.FC<StudentsModuleProps> = ({ org, initialStud
     }
   };
 
+  const loadStudentAssessments = async (studentId: string) => {
+    try {
+      const data = await apiFetch<PhysicalAssessment[]>(`/api/org/students/${studentId}/assessments`);
+      setAssessments(data);
+    } catch (err: any) {
+      console.error('[PhysicalAssessments] Erro ao carregar avaliações:', err);
+    }
+  };
+
   const loadStudentDetails = async (studentId: string) => {
     setLoadingStudentData(true);
     try {
-      const [wkRes, scheduledRes, tplRes, sessionsRes] = await Promise.all([
+      const [wkRes, scheduledRes, tplRes, sessionsRes, assessmentsRes] = await Promise.all([
         apiFetch<StudentWorkout[]>(`/api/org/students/${studentId}/workouts`),
         apiFetch<StudentScheduledWorkout[]>(`/api/org/students/${studentId}/scheduled-workouts`),
         apiFetch<WorkoutTemplate[]>('/api/org/workout-templates'),
         apiFetch<AttendanceSession[]>(`/api/org/attendance-sessions?studentId=${studentId}`).catch(() => []),
+        apiFetch<PhysicalAssessment[]>(`/api/org/students/${studentId}/assessments`).catch(() => []),
       ]);
       setStudentWorkouts(wkRes);
       setScheduledWorkouts(scheduledRes);
       setTemplates(tplRes);
       setAttendanceSessions(sessionsRes);
+      setAssessments(assessmentsRes);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -1926,6 +1941,22 @@ export const StudentsModule: React.FC<StudentsModuleProps> = ({ org, initialStud
               {attendanceSessions.length}
             </span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setStudentTab('assessments')}
+            className={`pb-3 px-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition cursor-pointer whitespace-nowrap ${
+              studentTab === 'assessments'
+                ? 'border-emerald-600 text-emerald-600 dark:border-emerald-400 dark:text-emerald-400'
+                : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            <Activity className="w-4 h-4" />
+            Avaliação Física
+            <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              {assessments.length}
+            </span>
+          </button>
         </div>
 
         {/* CONTEÚDO DA ABA: AGENDA DE TREINOS */}
@@ -3321,6 +3352,15 @@ export const StudentsModule: React.FC<StudentsModuleProps> = ({ org, initialStud
               </div>
             )}
           </div>
+        )}
+
+        {/* CONTEÚDO DA ABA: AVALIAÇÃO FÍSICA (POLLOCK 7 DOBRAS) */}
+        {studentTab === 'assessments' && (
+          <PhysicalAssessmentsModule
+            student={selectedStudent}
+            assessments={assessments}
+            onRefresh={() => loadStudentAssessments(selectedStudent.id)}
+          />
         )}
 
         {studentModals}

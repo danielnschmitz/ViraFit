@@ -2472,3 +2472,358 @@ orgRouter.delete('/attendance-sessions/:id', async (req: AuthRequest, res) => {
     res.status(500).json({ error: 'Erro ao excluir sessão de atendimento.' });
   }
 });
+
+// ============================================================================
+// AVALIAÇÃO FÍSICA DO ALUNO (METODOLOGIA POLLOCK 7 DOBRAS)
+// ============================================================================
+function toPositiveNum(val: unknown): number | null {
+  if (val === undefined || val === null || val === '') return null;
+  const n = Number(val);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function sanitizeCircumferences(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const allowedKeys = [
+    'waist_cm',
+    'hip_cm',
+    'abdomen_cm',
+    'chest_cm',
+    'arm_right_cm',
+    'arm_left_cm',
+    'thigh_right_cm',
+    'thigh_left_cm',
+    'calf_right_cm',
+    'calf_left_cm',
+  ];
+  const out: Record<string, number> = {};
+  for (const key of allowedKeys) {
+    const num = toPositiveNum((raw as Record<string, unknown>)[key]);
+    if (num !== null) out[key] = Number(num.toFixed(2));
+  }
+  return out;
+}
+
+function computePollock7(params: {
+  sex: 'Masculino' | 'Feminino';
+  age: number;
+  weight_kg: number;
+  height_cm: number;
+  chest_mm: number;
+  midaxillary_mm: number;
+  triceps_mm: number;
+  subscapular_mm: number;
+  abdominal_mm: number;
+  suprailiac_mm: number;
+  thigh_mm: number;
+}) {
+  const sum =
+    params.chest_mm +
+    params.midaxillary_mm +
+    params.triceps_mm +
+    params.subscapular_mm +
+    params.abdominal_mm +
+    params.suprailiac_mm +
+    params.thigh_mm;
+
+  const density =
+    params.sex === 'Masculino'
+      ? 1.112 - 0.00043499 * sum + 0.00000055 * sum * sum - 0.00028826 * params.age
+      : 1.097 - 0.00046971 * sum + 0.00000056 * sum * sum - 0.00012828 * params.age;
+
+  const rawBodyFat = (4.95 / density - 4.5) * 100;
+  const bodyFatPercent = Math.max(0, Math.min(75, rawBodyFat));
+  const fatMassKg = params.weight_kg * (bodyFatPercent / 100);
+  const leanMassKg = Math.max(0, params.weight_kg - fatMassKg);
+  const heightM = params.height_cm / 100;
+  const bmi = params.weight_kg / (heightM * heightM);
+
+  return {
+    sum_skinfolds_mm: Number(sum.toFixed(2)),
+    body_density: Number(density.toFixed(5)),
+    body_fat_percent: Number(bodyFatPercent.toFixed(2)),
+    fat_mass_kg: Number(fatMassKg.toFixed(2)),
+    lean_mass_kg: Number(leanMassKg.toFixed(2)),
+    bmi: Number(bmi.toFixed(2)),
+  };
+}
+
+function formatAssessmentRow(row: any) {
+  return {
+    ...row,
+    age: Number(row.age),
+    weight_kg: Number(row.weight_kg),
+    height_cm: Number(row.height_cm),
+    chest_mm: Number(row.chest_mm),
+    midaxillary_mm: Number(row.midaxillary_mm),
+    triceps_mm: Number(row.triceps_mm),
+    subscapular_mm: Number(row.subscapular_mm),
+    abdominal_mm: Number(row.abdominal_mm),
+    suprailiac_mm: Number(row.suprailiac_mm),
+    thigh_mm: Number(row.thigh_mm),
+    sum_skinfolds_mm: Number(row.sum_skinfolds_mm),
+    body_density: Number(row.body_density),
+    body_fat_percent: Number(row.body_fat_percent),
+    fat_mass_kg: Number(row.fat_mass_kg),
+    lean_mass_kg: Number(row.lean_mass_kg),
+    bmi: Number(row.bmi),
+    circumferences: row.circumferences || {},
+  };
+}
+
+function parseAssessmentPayload(body: any) {
+  const assessment_date = String(body.assessment_date || '').trim();
+  const sex = body.sex === 'Masculino' || body.sex === 'Feminino' ? body.sex : null;
+  const age = toPositiveNum(body.age);
+  const weight_kg = toPositiveNum(body.weight_kg);
+  const height_cm = toPositiveNum(body.height_cm);
+  const chest_mm = toPositiveNum(body.chest_mm);
+  const midaxillary_mm = toPositiveNum(body.midaxillary_mm);
+  const triceps_mm = toPositiveNum(body.triceps_mm);
+  const subscapular_mm = toPositiveNum(body.subscapular_mm);
+  const abdominal_mm = toPositiveNum(body.abdominal_mm);
+  const suprailiac_mm = toPositiveNum(body.suprailiac_mm);
+  const thigh_mm = toPositiveNum(body.thigh_mm);
+
+  if (!assessment_date) return { error: 'A data da avaliação é obrigatória.' } as const;
+  if (!sex) return { error: 'Informe o sexo biológico (Masculino ou Feminino) para o cálculo de Pollock 7.' } as const;
+  if (!age || !Number.isInteger(age) || age < 10 || age > 120) {
+    return { error: 'Informe uma idade válida (entre 10 e 120 anos).' } as const;
+  }
+  if (!weight_kg || !height_cm) {
+    return { error: 'Peso (kg) e altura (cm) devem ser maiores que zero.' } as const;
+  }
+  if (
+    chest_mm === null ||
+    midaxillary_mm === null ||
+    triceps_mm === null ||
+    subscapular_mm === null ||
+    abdominal_mm === null ||
+    suprailiac_mm === null ||
+    thigh_mm === null
+  ) {
+    return { error: 'Todas as 7 dobras cutâneas (mm) devem ser informadas com valores positivos.' } as const;
+  }
+
+  return {
+    data: {
+      assessment_date,
+      sex: sex as 'Masculino' | 'Feminino',
+      age,
+      weight_kg: Number(weight_kg.toFixed(2)),
+      height_cm: Number(height_cm.toFixed(2)),
+      chest_mm: Number(chest_mm.toFixed(2)),
+      midaxillary_mm: Number(midaxillary_mm.toFixed(2)),
+      triceps_mm: Number(triceps_mm.toFixed(2)),
+      subscapular_mm: Number(subscapular_mm.toFixed(2)),
+      abdominal_mm: Number(abdominal_mm.toFixed(2)),
+      suprailiac_mm: Number(suprailiac_mm.toFixed(2)),
+      thigh_mm: Number(thigh_mm.toFixed(2)),
+      circumferences: sanitizeCircumferences(body.circumferences),
+      notes: body.notes ? String(body.notes).trim() : null,
+    },
+  } as const;
+}
+
+orgRouter.get('/students/:studentId/assessments', async (req: AuthRequest, res) => {
+  try {
+    const orgId = req.activeOrgId!;
+    const studentId = String(req.params.studentId);
+
+    const studentCheck = await pool.query(
+      `SELECT id FROM students WHERE id = $1 AND organization_id = $2`,
+      [studentId, orgId]
+    );
+    if (studentCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Aluno não encontrado.' });
+    }
+
+    const result = await pool.query(
+      `SELECT * FROM student_physical_assessments
+       WHERE organization_id = $1 AND student_id = $2
+       ORDER BY assessment_date DESC, created_at DESC`,
+      [orgId, studentId]
+    );
+
+    res.json(result.rows.map(formatAssessmentRow));
+  } catch (err) {
+    console.error('[PhysicalAssessments] Erro ao listar avaliações:', err);
+    res.status(500).json({ error: 'Erro ao listar avaliações físicas.' });
+  }
+});
+
+orgRouter.post('/students/:studentId/assessments', async (req: AuthRequest, res) => {
+  try {
+    const orgId = req.activeOrgId!;
+    const studentId = String(req.params.studentId);
+
+    const studentCheck = await pool.query(
+      `SELECT id FROM students WHERE id = $1 AND organization_id = $2`,
+      [studentId, orgId]
+    );
+    if (studentCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Aluno não encontrado.' });
+    }
+
+    const parsed = parseAssessmentPayload(req.body);
+    if ('error' in parsed) {
+      return res.status(400).json({ error: parsed.error });
+    }
+
+    const d = parsed.data;
+    const calc = computePollock7(d);
+    const id = crypto.randomUUID();
+
+    const insertRes = await pool.query(
+      `INSERT INTO student_physical_assessments (
+        id, organization_id, student_id, assessment_date, methodology,
+        sex, age, weight_kg, height_cm,
+        chest_mm, midaxillary_mm, triceps_mm, subscapular_mm, abdominal_mm, suprailiac_mm, thigh_mm,
+        sum_skinfolds_mm, body_density, body_fat_percent, fat_mass_kg, lean_mass_kg, bmi,
+        circumferences, notes, created_by
+      ) VALUES (
+        $1, $2, $3, $4, 'pollock_7',
+        $5, $6, $7, $8,
+        $9, $10, $11, $12, $13, $14, $15,
+        $16, $17, $18, $19, $20, $21,
+        $22, $23, $24
+      ) RETURNING *`,
+      [
+        id,
+        orgId,
+        studentId,
+        d.assessment_date,
+        d.sex,
+        d.age,
+        d.weight_kg,
+        d.height_cm,
+        d.chest_mm,
+        d.midaxillary_mm,
+        d.triceps_mm,
+        d.subscapular_mm,
+        d.abdominal_mm,
+        d.suprailiac_mm,
+        d.thigh_mm,
+        calc.sum_skinfolds_mm,
+        calc.body_density,
+        calc.body_fat_percent,
+        calc.fat_mass_kg,
+        calc.lean_mass_kg,
+        calc.bmi,
+        JSON.stringify(d.circumferences),
+        d.notes,
+        req.user?.id || null,
+      ]
+    );
+
+    res.status(201).json(formatAssessmentRow(insertRes.rows[0]));
+  } catch (err) {
+    console.error('[PhysicalAssessments] Erro ao criar avaliação:', err);
+    res.status(500).json({ error: 'Erro ao registrar avaliação física.' });
+  }
+});
+
+orgRouter.put('/students/:studentId/assessments/:assessmentId', async (req: AuthRequest, res) => {
+  try {
+    const orgId = req.activeOrgId!;
+    const studentId = String(req.params.studentId);
+    const assessmentId = String(req.params.assessmentId);
+
+    const existing = await pool.query(
+      `SELECT id FROM student_physical_assessments WHERE id = $1 AND student_id = $2 AND organization_id = $3`,
+      [assessmentId, studentId, orgId]
+    );
+    if (existing.rows.length === 0) {
+      return res.status(404).json({ error: 'Avaliação física não encontrada.' });
+    }
+
+    const parsed = parseAssessmentPayload(req.body);
+    if ('error' in parsed) {
+      return res.status(400).json({ error: parsed.error });
+    }
+
+    const d = parsed.data;
+    const calc = computePollock7(d);
+
+    const updateRes = await pool.query(
+      `UPDATE student_physical_assessments SET
+        assessment_date = $1,
+        sex = $2,
+        age = $3,
+        weight_kg = $4,
+        height_cm = $5,
+        chest_mm = $6,
+        midaxillary_mm = $7,
+        triceps_mm = $8,
+        subscapular_mm = $9,
+        abdominal_mm = $10,
+        suprailiac_mm = $11,
+        thigh_mm = $12,
+        sum_skinfolds_mm = $13,
+        body_density = $14,
+        body_fat_percent = $15,
+        fat_mass_kg = $16,
+        lean_mass_kg = $17,
+        bmi = $18,
+        circumferences = $19,
+        notes = $20,
+        updated_at = NOW()
+       WHERE id = $21 AND student_id = $22 AND organization_id = $23
+       RETURNING *`,
+      [
+        d.assessment_date,
+        d.sex,
+        d.age,
+        d.weight_kg,
+        d.height_cm,
+        d.chest_mm,
+        d.midaxillary_mm,
+        d.triceps_mm,
+        d.subscapular_mm,
+        d.abdominal_mm,
+        d.suprailiac_mm,
+        d.thigh_mm,
+        calc.sum_skinfolds_mm,
+        calc.body_density,
+        calc.body_fat_percent,
+        calc.fat_mass_kg,
+        calc.lean_mass_kg,
+        calc.bmi,
+        JSON.stringify(d.circumferences),
+        d.notes,
+        assessmentId,
+        studentId,
+        orgId,
+      ]
+    );
+
+    res.json(formatAssessmentRow(updateRes.rows[0]));
+  } catch (err) {
+    console.error('[PhysicalAssessments] Erro ao atualizar avaliação:', err);
+    res.status(500).json({ error: 'Erro ao atualizar avaliação física.' });
+  }
+});
+
+orgRouter.delete('/students/:studentId/assessments/:assessmentId', async (req: AuthRequest, res) => {
+  try {
+    const orgId = req.activeOrgId!;
+    const studentId = String(req.params.studentId);
+    const assessmentId = String(req.params.assessmentId);
+
+    const delRes = await pool.query(
+      `DELETE FROM student_physical_assessments
+       WHERE id = $1 AND student_id = $2 AND organization_id = $3
+       RETURNING id`,
+      [assessmentId, studentId, orgId]
+    );
+
+    if (delRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Avaliação física não encontrada.' });
+    }
+
+    res.json({ message: 'Avaliação física excluída com sucesso.' });
+  } catch (err) {
+    console.error('[PhysicalAssessments] Erro ao excluir avaliação:', err);
+    res.status(500).json({ error: 'Erro ao excluir avaliação física.' });
+  }
+});

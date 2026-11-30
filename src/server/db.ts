@@ -900,11 +900,20 @@ export async function initDatabase(): Promise<void> {
         lean_mass_kg NUMERIC(6,2) NOT NULL,
         bmi NUMERIC(5,2) NOT NULL,
         circumferences JSONB DEFAULT '{}'::jsonb,
+        photo_front TEXT,
+        photo_back TEXT,
+        photo_right TEXT,
+        photo_left TEXT,
         notes TEXT,
         created_by VARCHAR(36) REFERENCES users(id) ON DELETE SET NULL,
         created_at TIMESTAMPTZ DEFAULT NOW(),
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
+
+      ALTER TABLE student_physical_assessments ADD COLUMN IF NOT EXISTS photo_front TEXT;
+      ALTER TABLE student_physical_assessments ADD COLUMN IF NOT EXISTS photo_back TEXT;
+      ALTER TABLE student_physical_assessments ADD COLUMN IF NOT EXISTS photo_right TEXT;
+      ALTER TABLE student_physical_assessments ADD COLUMN IF NOT EXISTS photo_left TEXT;
 
       CREATE INDEX IF NOT EXISTS idx_users_org ON users(organization_id);
       CREATE INDEX IF NOT EXISTS idx_students_org ON students(organization_id, name);

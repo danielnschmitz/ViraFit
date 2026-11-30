@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf';
 import { PhysicalAssessment, Student } from '../api';
 import {
+  ASSESSMENT_PHOTO_SLOTS,
   CIRCUMFERENCE_FIELDS,
   POLLOCK_7_SKINFOLDS,
   calculateCircumferencesSum,
@@ -193,9 +194,123 @@ function drawBodyCompositionChartsInPdf(
 }
 
 /**
+ * Redimensiona e comprime uma foto selecionada no navegador para JPEG.
+ */
+export function compressImageFileToDataUrl(
+  file: File,
+  maxDim = 1280,
+  quality = 0.82
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Erro ao ler o arquivo de imagem.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Arquivo de imagem inválido.'));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(String(reader.result));
+          return;
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+interface LoadedPhoto {
+  img: HTMLImageElement;
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
+async function loadPhotoForExport(url?: string | null): Promise<LoadedPhoto | null> {
+  if (!url) return null;
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.crossOrigin = 'anonymous';
+      image.onload = () => resolve(image);
+      image.onerror = reject;
+      image.src = url;
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth || img.width || 800;
+    canvas.height = img.naturalHeight || img.height || 800;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0);
+    return {
+      img,
+      dataUrl: canvas.toDataURL('image/jpeg', 0.88),
+      width: canvas.width,
+      height: canvas.height,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function drawContainedImageInPdf(
+  doc: jsPDF,
+  photo: LoadedPhoto,
+  boxX: number,
+  boxY: number,
+  boxW: number,
+  boxH: number
+) {
+  const ratio = Math.min(boxW / photo.width, boxH / photo.height);
+  const drawW = photo.width * ratio;
+  const drawH = photo.height * ratio;
+  const drawX = boxX + (boxW - drawW) / 2;
+  const drawY = boxY + (boxH - drawH) / 2;
+  doc.addImage(photo.dataUrl, 'JPEG', drawX, drawY, drawW, drawH);
+}
+
+function drawContainedImageOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  boxX: number,
+  boxY: number,
+  boxW: number,
+  boxH: number
+) {
+  const w = img.naturalWidth || img.width || 1;
+  const h = img.naturalHeight || img.height || 1;
+  const ratio = Math.min(boxW / w, boxH / h);
+  const drawW = w * ratio;
+  const drawH = h * ratio;
+  const drawX = boxX + (boxW - drawW) / 2;
+  const drawY = boxY + (boxH - drawH) / 2;
+  ctx.drawImage(img, drawX, drawY, drawW, drawH);
+}
+
+/**
  * Exporta uma avaliação física individual (Pollock 7 Dobras) para PDF.
  */
-export function exportAssessmentToPdf(
+export async function exportAssessmentToPdf(
   student: Student,
   assessment: PhysicalAssessment,
   orgName?: string
@@ -374,6 +489,47 @@ export function exportAssessmentToPdf(
     doc.setTextColor(51, 65, 85);
     const lines = doc.splitTextToSize(assessment.notes, 180);
     doc.text(lines, 14, y);
+    y += lines.length * 4.5 + 4;
+  }
+
+  // Registro Fotográfico (Frente, Costas, Perfil Direito, Perfil Esquerdo)
+  const loadedPhotos = await Promise.all(
+    ASSESSMENT_PHOTO_SLOTS.map(async (slot) => ({
+      slot,
+      photo: await loadPhotoForExport(assessment[slot.key]),
+    }))
+  );
+  const validPhotos = loadedPhotos.filter(
+    (item): item is { slot: (typeof ASSESSMENT_PHOTO_SLOTS)[number]; photo: LoadedPhoto } =>
+      item.photo !== null
+  );
+
+  if (validPhotos.length > 0) {
+    y = checkPageBreak(doc, y, 86);
+    y = drawSectionTitle(doc, 'Registro Fotográfico', y);
+    const cellW = 88;
+    const cellH = 74;
+    const gapX = 6;
+    const gapY = 6;
+
+    for (let i = 0; i < validPhotos.length; i++) {
+      const col = i % 2;
+      if (col === 0 && i > 0) {
+        y += cellH + gapY;
+        y = checkPageBreak(doc, y, cellH + 4);
+      }
+      const x = 14 + col * (cellW + gapX);
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(226, 232, 240);
+      doc.roundedRect(x, y, cellW, cellH, 2, 2, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(51, 65, 85);
+      doc.text(validPhotos[i].slot.label, x + cellW / 2, y + 5.5, { align: 'center' });
+
+      drawContainedImageInPdf(doc, validPhotos[i].photo, x + 2, y + 8, cellW - 4, cellH - 10);
+    }
   }
 
   doc.save(
@@ -384,7 +540,7 @@ export function exportAssessmentToPdf(
 /**
  * Exporta a comparação entre duas avaliações físicas para PDF.
  */
-export function exportAssessmentComparisonToPdf(
+export async function exportAssessmentComparisonToPdf(
   student: Student,
   left: PhysicalAssessment,
   right: PhysicalAssessment,
@@ -500,11 +656,254 @@ export function exportAssessmentComparisonToPdf(
 
   y = checkPageBreak(doc, y, 56);
   y = drawSectionTitle(doc, `Composição Corporal Atual (${rightDate})`, y);
-  drawBodyCompositionChartsInPdf(doc, right, y);
+  y = drawBodyCompositionChartsInPdf(doc, right, y);
+
+  // Comparação Fotográfica (Frente 1 X Frente 2, Costas 1 X Costas 2, etc.)
+  const photoPairs = await Promise.all(
+    ASSESSMENT_PHOTO_SLOTS.map(async (slot) => ({
+      slot,
+      leftPhoto: await loadPhotoForExport(left[slot.key]),
+      rightPhoto: await loadPhotoForExport(right[slot.key]),
+    }))
+  );
+  const validPairs = photoPairs.filter((p) => p.leftPhoto || p.rightPhoto);
+
+  if (validPairs.length > 0) {
+    y = checkPageBreak(doc, y, 86);
+    y = drawSectionTitle(doc, 'Comparação Fotográfica', y);
+    const rowH = 74;
+    const cellW = 88;
+
+    for (const pair of validPairs) {
+      y = checkPageBreak(doc, y, rowH + 10);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`${pair.slot.label} (${leftDate}  X  ${rightDate})`, 14, y);
+      y += 4;
+
+      const cols = [
+        { x: 14, dateLabel: leftDate, photo: pair.leftPhoto },
+        { x: 108, dateLabel: rightDate, photo: pair.rightPhoto },
+      ];
+      cols.forEach((c) => {
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(226, 232, 240);
+        doc.roundedRect(c.x, y, cellW, rowH, 2, 2, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text(c.dateLabel, c.x + cellW / 2, y + 5, { align: 'center' });
+
+        if (c.photo) {
+          drawContainedImageInPdf(doc, c.photo, c.x + 2, y + 7, cellW - 4, rowH - 9);
+        } else {
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8);
+          doc.setTextColor(148, 163, 184);
+          doc.text('Sem foto', c.x + cellW / 2, y + rowH / 2, { align: 'center' });
+        }
+      });
+
+      y += rowH + 6;
+    }
+  }
 
   doc.save(
     `comparativo_${sanitizeFilename(student.name)}_${left.assessment_date}_vs_${right.assessment_date}.pdf`
   );
+}
+
+/**
+ * Exporta apenas as fotos de uma avaliação em uma única imagem JPG (montagem 2x2).
+ */
+export async function exportAssessmentPhotosMontageJpg(
+  student: Student,
+  assessment: PhysicalAssessment
+): Promise<void> {
+  const loaded = await Promise.all(
+    ASSESSMENT_PHOTO_SLOTS.map(async (slot) => ({
+      slot,
+      photo: await loadPhotoForExport(assessment[slot.key]),
+    }))
+  );
+  const valid = loaded.filter(
+    (item): item is { slot: (typeof ASSESSMENT_PHOTO_SLOTS)[number]; photo: LoadedPhoto } =>
+      item.photo !== null
+  );
+  if (valid.length === 0) return;
+
+  const cols = valid.length === 1 ? 1 : 2;
+  const rows = Math.ceil(valid.length / cols);
+  const cellW = 540;
+  const cellH = 640;
+  const gap = 24;
+  const padX = 32;
+  const headerH = 92;
+  const footerH = 38;
+
+  const canvasW = padX * 2 + cols * cellW + (cols - 1) * gap;
+  const canvasH = headerH + rows * cellH + (rows - 1) * gap + footerH;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = canvasW;
+  canvas.height = canvasH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvasW, canvasH);
+
+  ctx.fillStyle = '#10b981';
+  ctx.fillRect(0, 0, canvasW, 8);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 26px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+  ctx.fillText(`Avaliação Física — Fotos (${formatAssessmentDate(assessment.assessment_date)})`, padX, 46);
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = '18px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+  ctx.fillText(`Aluno: ${student.name}`, padX, 74);
+
+  valid.forEach((item, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const x = padX + col * (cellW + gap);
+    const y = headerH + row * (cellH + gap);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(x, y, cellW, cellH);
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, cellW, cellH);
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 18px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+    ctx.fillText(item.slot.label, x + 16, y + 28);
+
+    drawContainedImageOnCanvas(ctx, item.photo.img, x + 10, y + 40, cellW - 20, cellH - 50);
+  });
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '14px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+  ctx.fillText(
+    `ViraFit • Exportado em ${new Date().toLocaleDateString('pt-BR')}`,
+    padX,
+    canvasH - 14
+  );
+
+  const jpgUrl = canvas.toDataURL('image/jpeg', 0.92);
+  const a = document.createElement('a');
+  a.href = jpgUrl;
+  a.download = `fotos_${sanitizeFilename(student.name)}_${assessment.assessment_date}.jpg`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+/**
+ * Exporta apenas a comparação fotográfica entre duas avaliações em uma única imagem JPG.
+ */
+export async function exportPhotoComparisonMontageJpg(
+  student: Student,
+  left: PhysicalAssessment,
+  right: PhysicalAssessment
+): Promise<void> {
+  const pairs = await Promise.all(
+    ASSESSMENT_PHOTO_SLOTS.map(async (slot) => ({
+      slot,
+      leftPhoto: await loadPhotoForExport(left[slot.key]),
+      rightPhoto: await loadPhotoForExport(right[slot.key]),
+    }))
+  );
+  const validPairs = pairs.filter((p) => p.leftPhoto || p.rightPhoto);
+  if (validPairs.length === 0) return;
+
+  const leftDate = formatAssessmentDate(left.assessment_date);
+  const rightDate = formatAssessmentDate(right.assessment_date);
+
+  const cellW = 500;
+  const cellH = 560;
+  const colGap = 20;
+  const rowGap = 28;
+  const padX = 32;
+  const headerH = 98;
+  const rowTitleH = 32;
+  const footerH = 38;
+
+  const canvasW = padX * 2 + cellW * 2 + colGap;
+  const canvasH =
+    headerH + validPairs.length * (rowTitleH + cellH) + (validPairs.length - 1) * rowGap + footerH;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = canvasW;
+  canvas.height = canvasH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvasW, canvasH);
+
+  ctx.fillStyle = '#10b981';
+  ctx.fillRect(0, 0, canvasW, 8);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 26px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+  ctx.fillText(`Comparação Fotográfica — ${leftDate} X ${rightDate}`, padX, 46);
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = '18px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+  ctx.fillText(`Aluno: ${student.name}`, padX, 74);
+
+  validPairs.forEach((pair, rIdx) => {
+    const baseY = headerH + rIdx * (rowTitleH + cellH + rowGap);
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 20px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+    ctx.fillText(pair.slot.label, padX, baseY + 22);
+
+    const cardY = baseY + rowTitleH;
+    const cols = [
+      { x: padX, dateLabel: leftDate, photo: pair.leftPhoto },
+      { x: padX + cellW + colGap, dateLabel: rightDate, photo: pair.rightPhoto },
+    ];
+
+    cols.forEach((c) => {
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(c.x, cardY, cellW, cellH);
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(c.x, cardY, cellW, cellH);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 16px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+      ctx.fillText(c.dateLabel, c.x + 16, cardY + 26);
+
+      if (c.photo) {
+        drawContainedImageOnCanvas(ctx, c.photo.img, c.x + 10, cardY + 38, cellW - 20, cellH - 48);
+      } else {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '16px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+        ctx.fillText('Sem foto registrada', c.x + cellW / 2 - 75, cardY + cellH / 2);
+      }
+    });
+  });
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '14px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+  ctx.fillText(
+    `ViraFit • Exportado em ${new Date().toLocaleDateString('pt-BR')}`,
+    padX,
+    canvasH - 14
+  );
+
+  const jpgUrl = canvas.toDataURL('image/jpeg', 0.92);
+  const a = document.createElement('a');
+  a.href = jpgUrl;
+  a.download = `comparativo_fotos_${sanitizeFilename(student.name)}_${left.assessment_date}_vs_${right.assessment_date}.jpg`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
 }
 
 /**

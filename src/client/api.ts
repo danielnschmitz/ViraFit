@@ -307,6 +307,10 @@ export interface PhysicalAssessment {
   lean_mass_kg: number;
   bmi: number;
   circumferences: AssessmentCircumferences;
+  photo_front?: string | null;
+  photo_back?: string | null;
+  photo_right?: string | null;
+  photo_left?: string | null;
   notes?: string | null;
   created_by?: string | null;
   created_at?: string;

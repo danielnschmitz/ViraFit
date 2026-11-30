@@ -4,11 +4,13 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   Calendar,
+  Camera,
   ChevronDown,
   ChevronUp,
   Eye,
   FileDown,
   HelpCircle,
+  ImageDown,
   Pencil,
   Plus,
   Ruler,
@@ -16,9 +18,12 @@ import {
   Trash2,
   TrendingDown,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import { AssessmentCircumferences, PhysicalAssessment, Student, apiFetch, calculateAge } from '../api';
 import {
+  ASSESSMENT_PHOTO_SLOTS,
+  AssessmentPhotoKey,
   CIRCUMFERENCE_FIELDS,
   POLLOCK_7_SKINFOLDS,
   SkinfoldKey,
@@ -31,8 +36,11 @@ import {
   getWhRClassification,
 } from '../utils/pollock7';
 import {
+  compressImageFileToDataUrl,
   exportAssessmentComparisonToPdf,
+  exportAssessmentPhotosMontageJpg,
   exportAssessmentToPdf,
+  exportPhotoComparisonMontageJpg,
 } from '../utils/exportUtils';
 import { BodyFatPieChart, LeanVsFatBarChart } from './BodyCompositionCharts';
 import { ErrorBox, Modal, btnGhost, btnIcon, btnPrimary, cardCls, inputCls, labelCls } from './ui';
@@ -67,6 +75,10 @@ interface FormState {
   suprailiac_mm: string;
   thigh_mm: string;
   circumferences: Record<string, string>;
+  photo_front: string | null;
+  photo_back: string | null;
+  photo_right: string | null;
+  photo_left: string | null;
   notes: string;
 }
 
@@ -131,6 +143,10 @@ export const PhysicalAssessmentsModule: React.FC<PhysicalAssessmentsModuleProps>
       suprailiac_mm: '',
       thigh_mm: '',
       circumferences: {},
+      photo_front: null,
+      photo_back: null,
+      photo_right: null,
+      photo_left: null,
       notes: '',
     };
   });
@@ -156,6 +172,10 @@ export const PhysicalAssessmentsModule: React.FC<PhysicalAssessmentsModuleProps>
       suprailiac_mm: '',
       thigh_mm: '',
       circumferences: {},
+      photo_front: null,
+      photo_back: null,
+      photo_right: null,
+      photo_left: null,
       notes: '',
     });
     setMode('form');
@@ -189,9 +209,23 @@ export const PhysicalAssessmentsModule: React.FC<PhysicalAssessmentsModuleProps>
       suprailiac_mm: String(a.suprailiac_mm),
       thigh_mm: String(a.thigh_mm),
       circumferences: circStrings,
+      photo_front: a.photo_front || null,
+      photo_back: a.photo_back || null,
+      photo_right: a.photo_right || null,
+      photo_left: a.photo_left || null,
       notes: a.notes || '',
     });
     setMode('form');
+  };
+
+  const handlePhotoSelect = async (key: AssessmentPhotoKey, file?: File | null) => {
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file);
+      setForm((f) => ({ ...f, [key]: dataUrl }));
+    } catch (err: any) {
+      setError(err.message || 'Não foi possível processar a imagem selecionada.');
+    }
   };
 
   const liveCalc = useMemo(() => {
@@ -252,6 +286,10 @@ export const PhysicalAssessmentsModule: React.FC<PhysicalAssessmentsModuleProps>
         suprailiac_mm: Number(form.suprailiac_mm),
         thigh_mm: Number(form.thigh_mm),
         circumferences: circumferencesPayload,
+        photo_front: form.photo_front,
+        photo_back: form.photo_back,
+        photo_right: form.photo_right,
+        photo_left: form.photo_left,
         notes: form.notes.trim() || null,
       };
 
@@ -612,10 +650,89 @@ export const PhysicalAssessmentsModule: React.FC<PhysicalAssessmentsModuleProps>
               )}
             </section>
 
-            {/* Seção 4: Observações */}
+            {/* Seção 4: Fotos da Avaliação (Opcional) */}
+            <section className={`${cardCls} p-4 sm:p-5 space-y-3`}>
+              <div className="flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
+                <Camera className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <div>
+                  <h4 className="font-bold text-sm text-slate-900 dark:text-white">
+                    4. Fotos do Aluno (Opcional)
+                  </h4>
+                  <p className="text-xs text-slate-500">
+                    Frente, Costas, Perfil Direito e Perfil Esquerdo — incluídas no PDF e montagem JPG
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {ASSESSMENT_PHOTO_SLOTS.map((slot) => {
+                  const preview = form[slot.key];
+                  return (
+                    <div
+                      key={slot.key}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 p-2.5 flex flex-col gap-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                          {slot.label}
+                        </span>
+                        {preview && (
+                          <button
+                            type="button"
+                            onClick={() => setForm((f) => ({ ...f, [slot.key]: null }))}
+                            className="p-1 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                            aria-label={`Remover foto ${slot.label}`}
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      {preview ? (
+                        <label className="relative block aspect-[3/4] rounded-lg overflow-hidden bg-slate-200 dark:bg-slate-800 cursor-pointer group">
+                          <img
+                            src={preview}
+                            alt={slot.label}
+                            className="w-full h-full object-cover"
+                          />
+                          <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center text-white text-xs font-semibold">
+                            Trocar foto
+                          </div>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              handlePhotoSelect(slot.key, e.target.files?.[0]);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      ) : (
+                        <label className="aspect-[3/4] rounded-lg border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 dark:hover:border-emerald-500 transition flex flex-col items-center justify-center gap-1.5 text-slate-400 hover:text-emerald-600 cursor-pointer p-2 text-center">
+                          <Camera className="w-5 h-5" />
+                          <span className="text-[11px] font-semibold">Adicionar foto</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              handlePhotoSelect(slot.key, e.target.files?.[0]);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Seção 5: Observações */}
             <section className={`${cardCls} p-4 sm:p-5 space-y-2`}>
               <label htmlFor="pa-notes" className={labelCls}>
-                4. Observações e Metas da Avaliação
+                5. Observações e Metas da Avaliação
               </label>
               <textarea
                 id="pa-notes"
@@ -1450,6 +1567,46 @@ export const PhysicalAssessmentsModule: React.FC<PhysicalAssessmentsModuleProps>
                   </div>
                 )}
 
+                {/* Fotos da Avaliação */}
+                {ASSESSMENT_PHOTO_SLOTS.some((s) => Boolean(a[s.key])) && (
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h5 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                        Registro Fotográfico
+                      </h5>
+                      <button
+                        type="button"
+                        onClick={() => exportAssessmentPhotosMontageJpg(student, a)}
+                        className={`${btnGhost} border border-slate-200 dark:border-slate-700 px-3 py-1 text-xs`}
+                      >
+                        <ImageDown className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        Exportar Fotos (JPG)
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      {ASSESSMENT_PHOTO_SLOTS.map((slot) => {
+                        const url = a[slot.key];
+                        if (!url) return null;
+                        return (
+                          <div
+                            key={slot.key}
+                            className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-slate-50 dark:bg-slate-900/40"
+                          >
+                            <div className="px-2.5 py-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 border-b border-slate-200/70 dark:border-slate-800 text-center">
+                              {slot.label}
+                            </div>
+                            <img
+                              src={url}
+                              alt={slot.label}
+                              className="w-full aspect-[3/4] object-cover"
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {a.notes && (
                   <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs text-slate-600 dark:text-slate-300">
                     <div className="font-bold text-slate-700 dark:text-slate-200 mb-1">Observações</div>
@@ -1621,10 +1778,79 @@ export const PhysicalAssessmentsModule: React.FC<PhysicalAssessmentsModuleProps>
                     </tbody>
                   </table>
                 </div>
+                {/* Comparação de Fotos (Frente 1 X Frente 2, Costas 1 X Costas 2, Perfil D/E) */}
+                {ASSESSMENT_PHOTO_SLOTS.some(
+                  (s) => Boolean(compareLeft[s.key] || compareRight[s.key])
+                ) && (
+                  <div className="space-y-3 pt-2">
+                    <h5 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Comparação Fotográfica
+                    </h5>
+                    <div className="space-y-3">
+                      {ASSESSMENT_PHOTO_SLOTS.map((slot) => {
+                        const leftUrl = compareLeft[slot.key];
+                        const rightUrl = compareRight[slot.key];
+                        if (!leftUrl && !rightUrl) return null;
+                        return (
+                          <div
+                            key={slot.key}
+                            className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/40 space-y-2"
+                          >
+                            <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                              {slot.label}: {formatAssessmentDate(compareLeft.assessment_date)} X{' '}
+                              {formatAssessmentDate(compareRight.assessment_date)}
+                            </div>
+                            <div className="grid grid-cols-2 gap-2.5">
+                              {[
+                                { date: compareLeft.assessment_date, url: leftUrl },
+                                { date: compareRight.assessment_date, url: rightUrl },
+                              ].map((item, idx) => (
+                                <div
+                                  key={idx}
+                                  className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900"
+                                >
+                                  <div className="px-2 py-1 text-[10px] font-semibold text-slate-500 text-center border-b border-slate-100 dark:border-slate-800">
+                                    {formatAssessmentDate(item.date)}
+                                  </div>
+                                  {item.url ? (
+                                    <img
+                                      src={item.url}
+                                      alt={`${slot.label} ${formatAssessmentDate(item.date)}`}
+                                      className="w-full aspect-[3/4] object-cover"
+                                    />
+                                  ) : (
+                                    <div className="w-full aspect-[3/4] flex items-center justify-center text-[11px] text-slate-400">
+                                      Sem foto
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
             <div className="flex flex-wrap justify-end gap-2 pt-2">
+              {compareLeft && compareRight &&
+                ASSESSMENT_PHOTO_SLOTS.some((s) =>
+                  Boolean(compareLeft[s.key] || compareRight[s.key])
+                ) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      exportPhotoComparisonMontageJpg(student, compareLeft, compareRight)
+                    }
+                    className={`${btnGhost} border border-slate-200 dark:border-slate-700`}
+                  >
+                    <ImageDown className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    Exportar Comparação de Fotos (JPG)
+                  </button>
+                )}
               {compareLeft && compareRight && (
                 <button
                   type="button"

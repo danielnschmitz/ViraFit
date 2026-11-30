@@ -17,6 +17,7 @@ import {
   apiFetch,
 } from '../api';
 import {
+  ASSESSMENT_PHOTO_SLOTS,
   POLLOCK_7_SKINFOLDS,
   formatAssessmentDate,
   getBmiClassification,
@@ -24,6 +25,7 @@ import {
 } from '../utils/pollock7';
 import {
   exportAssessmentComparisonToPdf,
+  exportPhotoComparisonMontageJpg,
   exportSvgChartToPng,
 } from '../utils/exportUtils';
 import { BodyFatPieChart, LeanVsFatBarChart } from './BodyCompositionCharts';
@@ -561,15 +563,31 @@ export const StudentDashboardsModule: React.FC<StudentDashboardsModuleProps> = (
                 </div>
 
                 {compareLeft && compareRight && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      exportAssessmentComparisonToPdf(student, compareLeft, compareRight, orgName)
-                    }
-                    className={`${btnGhost} border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 px-3 py-1.5 text-xs`}
-                  >
-                    <FileDown className="w-3.5 h-3.5" /> Exportar Comparação PDF
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {ASSESSMENT_PHOTO_SLOTS.some((s) =>
+                      Boolean(compareLeft[s.key] || compareRight[s.key])
+                    ) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          exportPhotoComparisonMontageJpg(student, compareLeft, compareRight)
+                        }
+                        className={`${btnGhost} border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs`}
+                      >
+                        <ImageDown className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        Exportar Fotos (JPG)
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        exportAssessmentComparisonToPdf(student, compareLeft, compareRight, orgName)
+                      }
+                      className={`${btnGhost} border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 px-3 py-1.5 text-xs`}
+                    >
+                      <FileDown className="w-3.5 h-3.5" /> Exportar Comparação PDF
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -656,6 +674,55 @@ export const StudentDashboardsModule: React.FC<StudentDashboardsModuleProps> = (
                       );
                     })}
                   </div>
+
+                  {ASSESSMENT_PHOTO_SLOTS.some(
+                    (s) => Boolean(compareLeft[s.key] || compareRight[s.key])
+                  ) && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+                      {ASSESSMENT_PHOTO_SLOTS.map((slot) => {
+                        const leftUrl = compareLeft[slot.key];
+                        const rightUrl = compareRight[slot.key];
+                        if (!leftUrl && !rightUrl) return null;
+                        return (
+                          <div
+                            key={slot.key}
+                            className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/40 space-y-2"
+                          >
+                            <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                              {slot.label}: {formatAssessmentDate(compareLeft.assessment_date)} X{' '}
+                              {formatAssessmentDate(compareRight.assessment_date)}
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              {[
+                                { date: compareLeft.assessment_date, url: leftUrl },
+                                { date: compareRight.assessment_date, url: rightUrl },
+                              ].map((item, idx) => (
+                                <div
+                                  key={idx}
+                                  className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900"
+                                >
+                                  <div className="px-2 py-1 text-[10px] font-semibold text-slate-500 text-center border-b border-slate-100 dark:border-slate-800">
+                                    {formatAssessmentDate(item.date)}
+                                  </div>
+                                  {item.url ? (
+                                    <img
+                                      src={item.url}
+                                      alt={`${slot.label} ${formatAssessmentDate(item.date)}`}
+                                      className="w-full aspect-[3/4] object-cover"
+                                    />
+                                  ) : (
+                                    <div className="w-full aspect-[3/4] flex items-center justify-center text-[11px] text-slate-400">
+                                      Sem foto
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

@@ -2658,9 +2658,29 @@ function parseAssessmentPayload(body: any) {
       suprailiac_mm: Number(suprailiac_mm.toFixed(2)),
       thigh_mm: Number(thigh_mm.toFixed(2)),
       circumferences: sanitizeCircumferences(body.circumferences),
+      photo_front: typeof body.photo_front === 'string' && body.photo_front.trim() ? body.photo_front.trim() : null,
+      photo_back: typeof body.photo_back === 'string' && body.photo_back.trim() ? body.photo_back.trim() : null,
+      photo_right: typeof body.photo_right === 'string' && body.photo_right.trim() ? body.photo_right.trim() : null,
+      photo_left: typeof body.photo_left === 'string' && body.photo_left.trim() ? body.photo_left.trim() : null,
       notes: body.notes ? String(body.notes).trim() : null,
     },
   } as const;
+}
+
+function resolveAssessmentPhoto(
+  incoming: string | null,
+  previous: string | null,
+  orgId: string
+): string | null {
+  if (!incoming) {
+    if (previous) removeUploadedFileIfLocal(previous);
+    return null;
+  }
+  if (incoming.startsWith('data:')) {
+    if (previous) removeUploadedFileIfLocal(previous);
+    return saveBase64MediaToFile(incoming, orgId);
+  }
+  return incoming;
 }
 
 orgRouter.get('/students/:studentId/assessments', async (req: AuthRequest, res) => {
@@ -2712,19 +2732,24 @@ orgRouter.post('/students/:studentId/assessments', async (req: AuthRequest, res)
     const calc = computePollock7(d);
     const id = crypto.randomUUID();
 
+    const photoFront = d.photo_front ? saveBase64MediaToFile(d.photo_front, orgId) : null;
+    const photoBack = d.photo_back ? saveBase64MediaToFile(d.photo_back, orgId) : null;
+    const photoRight = d.photo_right ? saveBase64MediaToFile(d.photo_right, orgId) : null;
+    const photoLeft = d.photo_left ? saveBase64MediaToFile(d.photo_left, orgId) : null;
+
     const insertRes = await pool.query(
       `INSERT INTO student_physical_assessments (
         id, organization_id, student_id, assessment_date, methodology,
         sex, age, weight_kg, height_cm,
         chest_mm, midaxillary_mm, triceps_mm, subscapular_mm, abdominal_mm, suprailiac_mm, thigh_mm,
         sum_skinfolds_mm, body_density, body_fat_percent, fat_mass_kg, lean_mass_kg, bmi,
-        circumferences, notes, created_by
+        circumferences, photo_front, photo_back, photo_right, photo_left, notes, created_by
       ) VALUES (
         $1, $2, $3, $4, 'pollock_7',
         $5, $6, $7, $8,
         $9, $10, $11, $12, $13, $14, $15,
         $16, $17, $18, $19, $20, $21,
-        $22, $23, $24
+        $22, $23, $24, $25, $26, $27, $28
       ) RETURNING *`,
       [
         id,
@@ -2749,6 +2774,10 @@ orgRouter.post('/students/:studentId/assessments', async (req: AuthRequest, res)
         calc.lean_mass_kg,
         calc.bmi,
         JSON.stringify(d.circumferences),
+        photoFront,
+        photoBack,
+        photoRight,
+        photoLeft,
         d.notes,
         req.user?.id || null,
       ]
@@ -2768,12 +2797,13 @@ orgRouter.put('/students/:studentId/assessments/:assessmentId', async (req: Auth
     const assessmentId = String(req.params.assessmentId);
 
     const existing = await pool.query(
-      `SELECT id FROM student_physical_assessments WHERE id = $1 AND student_id = $2 AND organization_id = $3`,
+      `SELECT id, photo_front, photo_back, photo_right, photo_left FROM student_physical_assessments WHERE id = $1 AND student_id = $2 AND organization_id = $3`,
       [assessmentId, studentId, orgId]
     );
     if (existing.rows.length === 0) {
       return res.status(404).json({ error: 'Avaliação física não encontrada.' });
     }
+    const prevRow = existing.rows[0];
 
     const parsed = parseAssessmentPayload(req.body);
     if ('error' in parsed) {
@@ -2782,6 +2812,11 @@ orgRouter.put('/students/:studentId/assessments/:assessmentId', async (req: Auth
 
     const d = parsed.data;
     const calc = computePollock7(d);
+
+    const photoFront = resolveAssessmentPhoto(d.photo_front, prevRow.photo_front, orgId);
+    const photoBack = resolveAssessmentPhoto(d.photo_back, prevRow.photo_back, orgId);
+    const photoRight = resolveAssessmentPhoto(d.photo_right, prevRow.photo_right, orgId);
+    const photoLeft = resolveAssessmentPhoto(d.photo_left, prevRow.photo_left, orgId);
 
     const updateRes = await pool.query(
       `UPDATE student_physical_assessments SET
@@ -2804,9 +2839,13 @@ orgRouter.put('/students/:studentId/assessments/:assessmentId', async (req: Auth
         lean_mass_kg = $17,
         bmi = $18,
         circumferences = $19,
-        notes = $20,
+        photo_front = $20,
+        photo_back = $21,
+        photo_right = $22,
+        photo_left = $23,
+        notes = $24,
         updated_at = NOW()
-       WHERE id = $21 AND student_id = $22 AND organization_id = $23
+       WHERE id = $25 AND student_id = $26 AND organization_id = $27
        RETURNING *`,
       [
         d.assessment_date,
@@ -2828,6 +2867,10 @@ orgRouter.put('/students/:studentId/assessments/:assessmentId', async (req: Auth
         calc.lean_mass_kg,
         calc.bmi,
         JSON.stringify(d.circumferences),
+        photoFront,
+        photoBack,
+        photoRight,
+        photoLeft,
         d.notes,
         assessmentId,
         studentId,
@@ -2851,13 +2894,19 @@ orgRouter.delete('/students/:studentId/assessments/:assessmentId', async (req: A
     const delRes = await pool.query(
       `DELETE FROM student_physical_assessments
        WHERE id = $1 AND student_id = $2 AND organization_id = $3
-       RETURNING id`,
+       RETURNING id, photo_front, photo_back, photo_right, photo_left`,
       [assessmentId, studentId, orgId]
     );
 
     if (delRes.rows.length === 0) {
       return res.status(404).json({ error: 'Avaliação física não encontrada.' });
     }
+
+    const removed = delRes.rows[0];
+    removeUploadedFileIfLocal(removed.photo_front);
+    removeUploadedFileIfLocal(removed.photo_back);
+    removeUploadedFileIfLocal(removed.photo_right);
+    removeUploadedFileIfLocal(removed.photo_left);
 
     res.json({ message: 'Avaliação física excluída com sucesso.' });
   } catch (err) {

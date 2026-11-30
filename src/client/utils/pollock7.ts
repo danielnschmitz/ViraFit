@@ -74,6 +74,15 @@ export interface CircumferenceMeta {
   shortLabel: string;
 }
 
+export type AssessmentPhotoKey = 'photo_front' | 'photo_back' | 'photo_right' | 'photo_left';
+
+export const ASSESSMENT_PHOTO_SLOTS: { key: AssessmentPhotoKey; label: string }[] = [
+  { key: 'photo_front', label: 'Frente' },
+  { key: 'photo_back', label: 'Costas' },
+  { key: 'photo_right', label: 'Perfil Direito' },
+  { key: 'photo_left', label: 'Perfil Esquerdo' },
+];
+
 export const CIRCUMFERENCE_FIELDS: CircumferenceMeta[] = [
   { key: 'neck_cm', label: 'Pescoço (cm)', shortLabel: 'Pescoço' },
   { key: 'shoulders_cm', label: 'Ombros (cm)', shortLabel: 'Ombros' },

@@ -61,6 +61,137 @@ function checkPageBreak(doc: jsPDF, y: number, needed = 20): number {
   return y;
 }
 
+function drawBodyCompositionChartsInPdf(
+  doc: jsPDF,
+  assessment: PhysicalAssessment,
+  startY: number
+): number {
+  const boxH = 44;
+  const boxW = 88;
+  const fatPct = Math.max(0.1, Math.min(99.9, Number(assessment.body_fat_percent) || 0));
+  const leanPct = Number((100 - fatPct).toFixed(1));
+
+  // --- Caixa Esquerda: Gráfico de Pizza (% Massa Magra vs % Gordura) ---
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.roundedRect(14, startY, boxW, boxH, 2, 2, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(51, 65, 85);
+  doc.text('% de Gordura (Massa Magra vs Gordura)', 18, startY + 6);
+
+  const cx = 35;
+  const cy = startY + 25;
+  const r = 13.5;
+
+  // Base azul: Massa Magra
+  doc.setFillColor(14, 165, 233);
+  doc.circle(cx, cy, r, 'F');
+
+  // Fatia âmbar: % Gordura (sentido horário a partir do topo -90 deg)
+  const fatAngleDeg = (fatPct / 100) * 360;
+  const steps = Math.max(1, Math.ceil(fatAngleDeg / 3));
+  doc.setFillColor(245, 158, 11);
+  for (let i = 0; i < steps; i++) {
+    const a1 = ((-90 + (i * fatAngleDeg) / steps) * Math.PI) / 180;
+    const a2 = ((-90 + ((i + 1) * fatAngleDeg) / steps) * Math.PI) / 180;
+    doc.triangle(
+      cx,
+      cy,
+      cx + r * Math.cos(a1),
+      cy + r * Math.sin(a1),
+      cx + r * Math.cos(a2),
+      cy + r * Math.sin(a2),
+      'F'
+    );
+  }
+
+  // Borda branca ao redor da pizza
+  doc.setDrawColor(255, 255, 255);
+  doc.setLineWidth(0.5);
+  doc.circle(cx, cy, r, 'S');
+  doc.setLineWidth(0.2);
+
+  // Legenda da Pizza
+  const legX = 55;
+  doc.setFillColor(14, 165, 233);
+  doc.roundedRect(legX, startY + 15, 3.5, 3.5, 0.7, 0.7, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(15, 23, 42);
+  doc.text('Massa Magra', legX + 5.5, startY + 18);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(100, 116, 139);
+  doc.text(`${leanPct.toFixed(1)}%`, legX + 5.5, startY + 22);
+
+  doc.setFillColor(245, 158, 11);
+  doc.roundedRect(legX, startY + 26, 3.5, 3.5, 0.7, 0.7, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(15, 23, 42);
+  doc.text('Gordura', legX + 5.5, startY + 29);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(100, 116, 139);
+  doc.text(`${fatPct.toFixed(1)}%`, legX + 5.5, startY + 33);
+
+  // --- Caixa Direita: Gráfico de Barras (Massa Magra X Massa Gorda kg) ---
+  const rightX = 108;
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.roundedRect(rightX, startY, boxW, boxH, 2, 2, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(51, 65, 85);
+  doc.text('Massa Magra X Massa Gorda (kg)', rightX + 4, startY + 6);
+
+  const leanKg = Math.max(0, Number(assessment.lean_mass_kg) || 0);
+  const fatKg = Math.max(0, Number(assessment.fat_mass_kg) || 0);
+  const maxKg = Math.max(leanKg, fatKg, 1) * 1.2;
+
+  const baseLineY = startY + 36;
+  const maxBarH = 21;
+
+  // Linha de base
+  doc.setDrawColor(203, 213, 225);
+  doc.line(rightX + 10, baseLineY, rightX + boxW - 10, baseLineY);
+
+  const bars = [
+    {
+      label: 'Massa Magra',
+      value: leanKg,
+      rgb: [14, 165, 233] as const,
+      centerX: rightX + 30,
+    },
+    {
+      label: 'Massa Gorda',
+      value: fatKg,
+      rgb: [245, 158, 11] as const,
+      centerX: rightX + 62,
+    },
+  ];
+
+  const barW = 16;
+  bars.forEach((b) => {
+    const h = Math.max(1.5, (b.value / maxKg) * maxBarH);
+    const barY = baseLineY - h;
+    doc.setFillColor(b.rgb[0], b.rgb[1], b.rgb[2]);
+    doc.roundedRect(b.centerX - barW / 2, barY, barW, h, 1.5, 1.5, 'F');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(15, 23, 42);
+    doc.text(`${b.value.toFixed(1)} kg`, b.centerX, barY - 1.5, { align: 'center' });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text(b.label, b.centerX, baseLineY + 4.5, { align: 'center' });
+  });
+
+  return startY + boxH + 7;
+}
+
 /**
  * Exporta uma avaliação física individual (Pollock 7 Dobras) para PDF.
  */
@@ -153,7 +284,11 @@ export function exportAssessmentToPdf(
     doc.text(k.sub, x + 3, y + 17.5);
   });
 
-  y += 28;
+  y += 26;
+
+  // Gráficos de Composição Corporal (Pizza e Barras)
+  y = checkPageBreak(doc, y, 50);
+  y = drawBodyCompositionChartsInPdf(doc, assessment, y);
 
   // 7 Dobras Cutâneas
   y = drawSectionTitle(doc, 'Dobras Cutâneas — Pollock 7 Pontos (mm)', y);
@@ -362,6 +497,10 @@ export function exportAssessmentComparisonToPdf(
   if (circRows.length > 0) {
     drawComparisonTable('Perimetria / Circunferências (cm)', circRows);
   }
+
+  y = checkPageBreak(doc, y, 56);
+  y = drawSectionTitle(doc, `Composição Corporal Atual (${rightDate})`, y);
+  drawBodyCompositionChartsInPdf(doc, right, y);
 
   doc.save(
     `comparativo_${sanitizeFilename(student.name)}_${left.assessment_date}_vs_${right.assessment_date}.pdf`

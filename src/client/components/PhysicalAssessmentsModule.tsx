@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   Eye,
+  FileDown,
   HelpCircle,
   Pencil,
   Plus,
@@ -26,11 +27,16 @@ import {
   getBmiClassification,
   getBodyFatClassification,
 } from '../utils/pollock7';
+import {
+  exportAssessmentComparisonToPdf,
+  exportAssessmentToPdf,
+} from '../utils/exportUtils';
 import { ErrorBox, Modal, btnGhost, btnIcon, btnPrimary, cardCls, inputCls, labelCls } from './ui';
 
 interface PhysicalAssessmentsModuleProps {
   student: Student;
   assessments: PhysicalAssessment[];
+  orgName?: string;
   onRefresh: () => Promise<void> | void;
 }
 
@@ -85,6 +91,7 @@ function formatDelta(current: number, previous: number, unit: string, invertGood
 export const PhysicalAssessmentsModule: React.FC<PhysicalAssessmentsModuleProps> = ({
   student,
   assessments,
+  orgName,
   onRefresh,
 }) => {
   const [mode, setMode] = useState<'list' | 'form'>('list');
@@ -1081,6 +1088,14 @@ export const PhysicalAssessmentsModule: React.FC<PhysicalAssessmentsModuleProps>
                     </button>
                     <button
                       type="button"
+                      onClick={() => exportAssessmentToPdf(student, a, orgName)}
+                      className="min-h-[40px] px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      aria-label="Exportar avaliação em PDF"
+                    >
+                      <FileDown className="w-3.5 h-3.5" /> PDF
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => openEditForm(a)}
                       className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                       aria-label="Editar avaliação"
@@ -1159,6 +1174,15 @@ export const PhysicalAssessmentsModule: React.FC<PhysicalAssessmentsModuleProps>
                             aria-label="Ver detalhes"
                           >
                             <Eye className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => exportAssessmentToPdf(student, a, orgName)}
+                            className={`${btnIcon} text-emerald-600 dark:text-emerald-400`}
+                            title="Exportar PDF"
+                            aria-label="Exportar PDF"
+                          >
+                            <FileDown className="w-4 h-4" />
                           </button>
                           <button
                             type="button"
@@ -1325,7 +1349,14 @@ export const PhysicalAssessmentsModule: React.FC<PhysicalAssessmentsModuleProps>
                   </div>
                 )}
 
-                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => exportAssessmentToPdf(student, a, orgName)}
+                    className={`${btnGhost} border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300`}
+                  >
+                    <FileDown className="w-4 h-4" /> Exportar PDF
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -1485,7 +1516,18 @@ export const PhysicalAssessmentsModule: React.FC<PhysicalAssessmentsModuleProps>
               </div>
             )}
 
-            <div className="flex justify-end pt-2">
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              {compareLeft && compareRight && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportAssessmentComparisonToPdf(student, compareLeft, compareRight, orgName)
+                  }
+                  className={`${btnGhost} border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300`}
+                >
+                  <FileDown className="w-4 h-4" /> Exportar Comparação em PDF
+                </button>
+              )}
               <button type="button" onClick={() => setCompareOpen(false)} className={btnPrimary}>
                 Fechar
               </button>

@@ -8,6 +8,7 @@ import {
   ArrowRightLeft,
   ArrowUp,
   Ban,
+  BarChart3,
   Calendar,
   CalendarClock,
   Check,
@@ -62,6 +63,7 @@ import {
 } from '../api';
 import { AttendanceSessionRunner } from './AttendanceSessionRunner';
 import { PhysicalAssessmentsModule } from './PhysicalAssessmentsModule';
+import { StudentDashboardsModule } from './StudentDashboardsModule';
 import {
   ErrorBox,
   Field,
@@ -143,7 +145,7 @@ export const StudentsModule: React.FC<StudentsModuleProps> = ({ org, initialStud
 
   // Ficha do Aluno Selecionado
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(initialStudentId || null);
-  const [studentTab, setStudentTab] = useState<'agenda' | 'free_workouts' | 'history' | 'assessments'>('agenda');
+  const [studentTab, setStudentTab] = useState<'agenda' | 'free_workouts' | 'history' | 'assessments' | 'dashboards'>('agenda');
   const [studentWorkouts, setStudentWorkouts] = useState<StudentWorkout[]>([]);
   const [scheduledWorkouts, setScheduledWorkouts] = useState<StudentScheduledWorkout[]>([]);
   const [templates, setTemplates] = useState<WorkoutTemplate[]>([]);
@@ -1957,6 +1959,19 @@ export const StudentsModule: React.FC<StudentsModuleProps> = ({ org, initialStud
               {assessments.length}
             </span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setStudentTab('dashboards')}
+            className={`pb-3 px-3 text-sm font-semibold flex items-center gap-2 border-b-2 transition cursor-pointer whitespace-nowrap ${
+              studentTab === 'dashboards'
+                ? 'border-emerald-600 text-emerald-600 dark:border-emerald-400 dark:text-emerald-400'
+                : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            <BarChart3 className="w-4 h-4" />
+            Dashboards
+          </button>
         </div>
 
         {/* CONTEÚDO DA ABA: AGENDA DE TREINOS */}
@@ -3359,7 +3374,17 @@ export const StudentsModule: React.FC<StudentsModuleProps> = ({ org, initialStud
           <PhysicalAssessmentsModule
             student={selectedStudent}
             assessments={assessments}
+            orgName={org.name}
             onRefresh={() => loadStudentAssessments(selectedStudent.id)}
+          />
+        )}
+
+        {/* CONTEÚDO DA ABA: DASHBOARDS DE EVOLUÇÃO */}
+        {studentTab === 'dashboards' && (
+          <StudentDashboardsModule
+            student={selectedStudent}
+            assessments={assessments}
+            orgName={org.name}
           />
         )}
 

@@ -2827,3 +2827,101 @@ orgRouter.delete('/students/:studentId/assessments/:assessmentId', async (req: A
     res.status(500).json({ error: 'Erro ao excluir avaliação física.' });
   }
 });
+
+// ============================================================================
+// EVOLUÇÃO DE CARGA / PESO POR EXERCÍCIO (APARELHO) DO ALUNO
+// ============================================================================
+orgRouter.get('/students/:studentId/exercise-progression', async (req: AuthRequest, res) => {
+  try {
+    const orgId = req.activeOrgId!;
+    const studentId = String(req.params.studentId);
+
+    const studentCheck = await pool.query(
+      `SELECT id FROM students WHERE id = $1 AND organization_id = $2`,
+      [studentId, orgId]
+    );
+    if (studentCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Aluno não encontrado.' });
+    }
+
+    const itemsRes = await pool.query(
+      `SELECT
+         sasi.exercise_id,
+         sasi.exercise_name,
+         sasi.muscle_group_name,
+         sasi.performed_sets,
+         sas.session_date,
+         sas.workout_name,
+         sas.started_at
+       FROM student_attendance_session_items sasi
+       JOIN student_attendance_sessions sas ON sasi.session_id = sas.id
+       WHERE sas.organization_id = $1
+         AND sas.student_id = $2
+         AND sasi.status = 'completed'
+       ORDER BY sas.session_date ASC, sas.started_at ASC`,
+      [orgId, studentId]
+    );
+
+    const exercisesMap = new Map<
+      string,
+      { exercise_id: string; exercise_name: string; muscle_group_name: string | null }
+    >();
+    const history: {
+      session_date: string;
+      workout_name: string;
+      exercise_id: string;
+      exercise_name: string;
+      muscle_group_name: string | null;
+      max_weight_kg: number;
+      avg_weight_kg: number;
+      sets_count: number;
+    }[] = [];
+
+    for (const row of itemsRes.rows) {
+      const sets = Array.isArray(row.performed_sets) ? row.performed_sets : [];
+      const weights: number[] = [];
+
+      for (const s of sets) {
+        if (s && s.completed !== false && s.weight_kg !== undefined && s.weight_kg !== null && s.weight_kg !== '') {
+          const parsed = Number(String(s.weight_kg).replace(',', '.').replace(/[^\d.]/g, ''));
+          if (Number.isFinite(parsed) && parsed > 0) {
+            weights.push(parsed);
+          }
+        }
+      }
+
+      if (weights.length === 0) continue;
+
+      if (!exercisesMap.has(row.exercise_id)) {
+        exercisesMap.set(row.exercise_id, {
+          exercise_id: row.exercise_id,
+          exercise_name: row.exercise_name,
+          muscle_group_name: row.muscle_group_name || null,
+        });
+      }
+
+      const maxWeight = Math.max(...weights);
+      const avgWeight = weights.reduce((acc, w) => acc + w, 0) / weights.length;
+
+      history.push({
+        session_date: row.session_date,
+        workout_name: row.workout_name,
+        exercise_id: row.exercise_id,
+        exercise_name: row.exercise_name,
+        muscle_group_name: row.muscle_group_name || null,
+        max_weight_kg: Number(maxWeight.toFixed(2)),
+        avg_weight_kg: Number(avgWeight.toFixed(2)),
+        sets_count: weights.length,
+      });
+    }
+
+    const exercises = Array.from(exercisesMap.values()).sort((a, b) =>
+      a.exercise_name.localeCompare(b.exercise_name, 'pt-BR')
+    );
+
+    res.json({ exercises, history });
+  } catch (err) {
+    console.error('[ExerciseProgression] Erro ao buscar evolução de carga:', err);
+    res.status(500).json({ error: 'Erro ao carregar evolução de peso por aparelho.' });
+  }
+});

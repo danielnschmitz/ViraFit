@@ -310,6 +310,28 @@ export interface PhysicalAssessment {
   updated_at?: string;
 }
 
+export interface ExerciseProgressionOption {
+  exercise_id: string;
+  exercise_name: string;
+  muscle_group_name?: string | null;
+}
+
+export interface ExerciseProgressionPoint {
+  session_date: string;
+  workout_name: string;
+  exercise_id: string;
+  exercise_name: string;
+  muscle_group_name?: string | null;
+  max_weight_kg: number;
+  avg_weight_kg: number;
+  sets_count: number;
+}
+
+export interface StudentExerciseProgression {
+  exercises: ExerciseProgressionOption[];
+  history: ExerciseProgressionPoint[];
+}
+
 export const PHYSIOLOGICAL_ISSUE_OPTIONS: {
   type: PhysiologicalIssueType;
   label: string;

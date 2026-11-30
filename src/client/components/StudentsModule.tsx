@@ -59,6 +59,7 @@ import {
   WorkoutExerciseItem,
   WorkoutTemplate,
   apiFetch,
+  calculateAge,
   formatSchemeSummary,
 } from '../api';
 import { AttendanceSessionRunner } from './AttendanceSessionRunner';
@@ -88,6 +89,7 @@ const emptyStudent = {
   document: '',
   phone: '',
   gender: 'Masculino' as Student['gender'],
+  birth_date: '',
   group_id: '',
   group_name: 'Presencial',
   schedule_type: 'fixed_days' as ScheduleType,
@@ -475,6 +477,7 @@ export const StudentsModule: React.FC<StudentsModuleProps> = ({ org, initialStud
         document: s.document || '',
         phone: s.phone || '',
         gender: s.gender || 'Masculino',
+        birth_date: s.birth_date ? s.birth_date.split('T')[0] : '',
         group_id: matchedGroup?.id || s.group_id || '',
         group_name: matchedGroup?.name || s.group_name || 'Presencial',
         schedule_type: s.schedule_type || 'fixed_days',
@@ -516,6 +519,10 @@ export const StudentsModule: React.FC<StudentsModuleProps> = ({ org, initialStud
   const handleSaveStudent = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (!form.birth_date) {
+      setError('Informe a data de nascimento do aluno.');
+      return;
+    }
     if (!form.group_name) {
       setError('Selecione um grupo para o aluno.');
       return;
@@ -994,6 +1001,18 @@ export const StudentsModule: React.FC<StudentsModuleProps> = ({ org, initialStud
               />
             </Field>
 
+            <Field label="Data de Nascimento *" htmlFor="s-birth-date" className="sm:col-span-2">
+              <input
+                id="s-birth-date"
+                required
+                type="date"
+                max={formatDateISO(new Date())}
+                value={form.birth_date}
+                onChange={(e) => set('birth_date', e.target.value)}
+                className={inputCls}
+              />
+            </Field>
+
             <Field label="Gênero *" htmlFor="s-gender" className="sm:col-span-2">
               <select
                 id="s-gender"
@@ -1008,7 +1027,7 @@ export const StudentsModule: React.FC<StudentsModuleProps> = ({ org, initialStud
               </select>
             </Field>
 
-            <Field label="Grupo *" className="sm:col-span-2">
+            <Field label="Grupo *" className="sm:col-span-6">
               <SearchableListbox
                 options={groups.map((g) => ({ id: g.id, name: g.name }))}
                 value={form.group_id || form.group_name}
@@ -1835,13 +1854,33 @@ export const StudentsModule: React.FC<StudentsModuleProps> = ({ org, initialStud
         <ErrorBox error={error} onClose={() => setError(null)} />
 
         {/* Card de Resumo dos Dados do Aluno */}
-        <div className={`${cardCls} p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs`}>
+        <div className={`${cardCls} p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 text-xs`}>
           <div className="flex items-start gap-2.5">
             <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
             <div>
               <div className="text-slate-400 uppercase font-semibold text-[10px]">CPF/CNPJ</div>
               <div className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
                 {selectedStudent.document}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-2.5">
+            <Calendar className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <div>
+              <div className="text-slate-400 uppercase font-semibold text-[10px]">Nascimento</div>
+              <div className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
+                {selectedStudent.birth_date ? (
+                  <>
+                    {formatDatePtBr(selectedStudent.birth_date)}
+                    {(() => {
+                      const age = calculateAge(selectedStudent.birth_date);
+                      return age !== null ? ` (${age} anos)` : '';
+                    })()}
+                  </>
+                ) : (
+                  'Não informado'
+                )}
               </div>
             </div>
           </div>
@@ -1883,7 +1922,7 @@ export const StudentsModule: React.FC<StudentsModuleProps> = ({ org, initialStud
           </div>
 
           {selectedStudent.notes && (
-            <div className="sm:col-span-2 lg:col-span-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-slate-600 dark:text-slate-300">
+            <div className="sm:col-span-2 lg:col-span-5 pt-3 border-t border-slate-100 dark:border-slate-800 text-slate-600 dark:text-slate-300">
               <span className="font-bold text-slate-700 dark:text-slate-200">Observações: </span>
               {selectedStudent.notes}
             </div>
@@ -3465,6 +3504,7 @@ export const StudentsModule: React.FC<StudentsModuleProps> = ({ org, initialStud
               <th className="text-left px-4 py-3.5">Grupo</th>
               <th className="text-left px-4 py-3.5">Formato Agenda</th>
               <th className="text-left px-4 py-3.5">Treinos Agendados</th>
+              <th className="text-left px-4 py-3.5">Nascimento</th>
               <th className="text-left px-4 py-3.5">Gênero</th>
               <th className="text-left px-4 py-3.5">Telefone</th>
               <th className="px-4 py-3.5 text-right">Ações</th>
@@ -3473,14 +3513,14 @@ export const StudentsModule: React.FC<StudentsModuleProps> = ({ org, initialStud
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {loading && (
               <tr>
-                <td colSpan={7} className="px-4 py-8">
+                <td colSpan={8} className="px-4 py-8">
                   <LoadingState message="Carregando alunos..." />
                 </td>
               </tr>
             )}
             {!loading && filtered.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-12 text-center text-slate-400">
+                <td colSpan={8} className="px-4 py-12 text-center text-slate-400">
                   <div className="flex flex-col items-center gap-2">
                     <Users className="w-8 h-8 text-slate-300 dark:text-slate-700" />
                     <span>Nenhum aluno encontrado.</span>
@@ -3543,6 +3583,23 @@ export const StudentsModule: React.FC<StudentsModuleProps> = ({ org, initialStud
                       <Calendar className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                       {s.scheduled_workouts_count ?? 0} agendado(s)
                     </button>
+                  </td>
+                  <td className="px-4 py-3.5 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                    {s.birth_date ? (
+                      <div>
+                        <div className="font-medium text-slate-700 dark:text-slate-200">
+                          {formatDatePtBr(s.birth_date)}
+                        </div>
+                        {(() => {
+                          const age = calculateAge(s.birth_date);
+                          return age !== null ? (
+                            <div className="text-xs text-slate-400">{age} anos</div>
+                          ) : null;
+                        })()}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-slate-400">Não informado</span>
+                    )}
                   </td>
                   <td className="px-4 py-3.5 text-slate-600 dark:text-slate-300">{s.gender}</td>
                   <td className="px-4 py-3.5 text-slate-600 dark:text-slate-300">{s.phone}</td>

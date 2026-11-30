@@ -655,6 +655,7 @@ export async function initDatabase(): Promise<void> {
         document VARCHAR(50) NOT NULL,
         phone VARCHAR(50) NOT NULL,
         gender VARCHAR(30) NOT NULL, -- 'Masculino', 'Feminino', 'Outro'
+        birth_date VARCHAR(20),
         group_id VARCHAR(36) REFERENCES student_groups(id) ON DELETE SET NULL,
         group_name VARCHAR(150) NOT NULL,
         schedule_type VARCHAR(30) NOT NULL DEFAULT 'fixed_days', -- 'fixed_days', 'sequence'
@@ -671,6 +672,7 @@ export async function initDatabase(): Promise<void> {
       );
 
       ALTER TABLE students ADD COLUMN IF NOT EXISTS schedule_type VARCHAR(30) NOT NULL DEFAULT 'fixed_days';
+      ALTER TABLE students ADD COLUMN IF NOT EXISTS birth_date VARCHAR(20);
 
       CREATE TABLE IF NOT EXISTS muscle_groups (
         id VARCHAR(36) PRIMARY KEY,

@@ -17,7 +17,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
-import { AssessmentCircumferences, PhysicalAssessment, Student, apiFetch } from '../api';
+import { AssessmentCircumferences, PhysicalAssessment, Student, apiFetch, calculateAge } from '../api';
 import {
   CIRCUMFERENCE_FIELDS,
   POLLOCK_7_SKINFOLDS,
@@ -114,32 +114,38 @@ export const PhysicalAssessmentsModule: React.FC<PhysicalAssessmentsModuleProps>
   const latest = assessments[0] || null;
   const previous = assessments[1] || null;
 
-  const [form, setForm] = useState<FormState>(() => ({
-    assessment_date: todayIso(),
-    sex: student.gender === 'Feminino' ? 'Feminino' : 'Masculino',
-    age: '',
-    weight_kg: '',
-    height_cm: '',
-    chest_mm: '',
-    midaxillary_mm: '',
-    triceps_mm: '',
-    subscapular_mm: '',
-    abdominal_mm: '',
-    suprailiac_mm: '',
-    thigh_mm: '',
-    circumferences: {},
-    notes: '',
-  }));
+  const [form, setForm] = useState<FormState>(() => {
+    const defaultDate = todayIso();
+    const computedAge = calculateAge(student.birth_date, defaultDate);
+    return {
+      assessment_date: defaultDate,
+      sex: student.gender === 'Feminino' ? 'Feminino' : 'Masculino',
+      age: computedAge !== null ? String(computedAge) : '',
+      weight_kg: '',
+      height_cm: '',
+      chest_mm: '',
+      midaxillary_mm: '',
+      triceps_mm: '',
+      subscapular_mm: '',
+      abdominal_mm: '',
+      suprailiac_mm: '',
+      thigh_mm: '',
+      circumferences: {},
+      notes: '',
+    };
+  });
 
   const openNewForm = () => {
     setError(null);
     setEditingId(null);
     setOpenTipKey(null);
     setShowCircumferences(false);
+    const defaultDate = todayIso();
+    const computedAge = calculateAge(student.birth_date, defaultDate);
     setForm({
-      assessment_date: todayIso(),
+      assessment_date: defaultDate,
       sex: latest?.sex || (student.gender === 'Feminino' ? 'Feminino' : 'Masculino'),
-      age: latest ? String(latest.age) : '',
+      age: computedAge !== null ? String(computedAge) : latest ? String(latest.age) : '',
       weight_kg: latest ? String(latest.weight_kg) : '',
       height_cm: latest ? String(latest.height_cm) : '',
       chest_mm: '',
@@ -382,7 +388,20 @@ export const PhysicalAssessmentsModule: React.FC<PhysicalAssessmentsModuleProps>
                     type="date"
                     required
                     value={form.assessment_date}
-                    onChange={(e) => setForm((f) => ({ ...f, assessment_date: e.target.value }))}
+                    onChange={(e) => {
+                      const nextDate = e.target.value;
+                      setForm((f) => {
+                        const computedAge =
+                          !editingId && student.birth_date
+                            ? calculateAge(student.birth_date, nextDate)
+                            : null;
+                        return {
+                          ...f,
+                          assessment_date: nextDate,
+                          age: computedAge !== null ? String(computedAge) : f.age,
+                        };
+                      });
+                    }}
                     className={`${inputCls} min-h-[44px]`}
                   />
                 </div>

@@ -46,6 +46,7 @@ export interface Student {
   document: string;
   phone: string;
   gender: 'Masculino' | 'Feminino' | 'Outro';
+  birth_date?: string | null;
   group_id?: string | null;
   group_name: string;
   schedule_type?: ScheduleType;
@@ -482,6 +483,43 @@ export function formatSchemeSummary(item: {
     return `${typeLabel} • ${item.sets}x (${item.reps} ${unitSuffix})${weightSuffix}${restSuffix}`;
   }
   return `${typeLabel} • ${item.sets}x ${item.reps} ${unitSuffix}${weightSuffix}${restSuffix}`;
+}
+
+export function calculateAge(
+  birthDate?: string | null,
+  referenceDate?: string | null
+): number | null {
+  if (!birthDate) return null;
+  const cleanBirth = birthDate.split('T')[0];
+  const birthParts = cleanBirth.split('-').map(Number);
+  if (birthParts.length !== 3 || birthParts.some((n) => !Number.isFinite(n))) {
+    return null;
+  }
+  const [by, bm, bd] = birthParts;
+
+  let ry: number;
+  let rm: number;
+  let rd: number;
+
+  if (referenceDate) {
+    const cleanRef = referenceDate.split('T')[0];
+    const refParts = cleanRef.split('-').map(Number);
+    if (refParts.length !== 3 || refParts.some((n) => !Number.isFinite(n))) {
+      return null;
+    }
+    [ry, rm, rd] = refParts;
+  } else {
+    const now = new Date();
+    ry = now.getFullYear();
+    rm = now.getMonth() + 1;
+    rd = now.getDate();
+  }
+
+  let age = ry - by;
+  if (rm < bm || (rm === bm && rd < bd)) {
+    age -= 1;
+  }
+  return age >= 0 ? age : 0;
 }
 
 const TOKEN_KEY = 'virafit_token';

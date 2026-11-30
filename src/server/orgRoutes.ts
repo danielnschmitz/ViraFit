@@ -171,6 +171,30 @@ orgRouter.post('/student-groups', async (req: AuthRequest, res) => {
   }
 });
 
+function validateStudentBirthDate(raw: unknown): { value: string } | { error: string } {
+  const str = typeof raw === 'string' ? raw.trim().split('T')[0] : '';
+  if (!str) {
+    return { error: 'A Data de Nascimento do aluno é obrigatória.' };
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    return { error: 'Informe uma Data de Nascimento válida.' };
+  }
+  const [y, m, d] = str.split('-').map(Number);
+  const parsed = new Date(Date.UTC(y, m - 1, d));
+  if (
+    parsed.getUTCFullYear() !== y ||
+    parsed.getUTCMonth() !== m - 1 ||
+    parsed.getUTCDate() !== d
+  ) {
+    return { error: 'Informe uma Data de Nascimento válida.' };
+  }
+  const todayStr = new Date().toISOString().split('T')[0];
+  if (str > todayStr) {
+    return { error: 'A Data de Nascimento não pode ser futura.' };
+  }
+  return { value: str };
+}
+
 // 1.1 Cadastro de Alunos
 orgRouter.get('/students', async (req: AuthRequest, res) => {
   try {
@@ -199,6 +223,7 @@ orgRouter.post('/students', async (req: AuthRequest, res) => {
       document,
       phone,
       gender,
+      birth_date,
       group_id,
       group_name,
       schedule_type,
@@ -223,6 +248,10 @@ orgRouter.post('/students', async (req: AuthRequest, res) => {
     }
     if (!gender || !['Masculino', 'Feminino', 'Outro'].includes(gender)) {
       return res.status(400).json({ error: 'Selecione um Gênero válido (Masculino, Feminino ou Outro).' });
+    }
+    const birthDateCheck = validateStudentBirthDate(birth_date);
+    if ('error' in birthDateCheck) {
+      return res.status(400).json({ error: birthDateCheck.error });
     }
 
     // Verificar limite de alunos da organização
@@ -281,9 +310,9 @@ orgRouter.post('/students', async (req: AuthRequest, res) => {
     const id = crypto.randomUUID();
     const result = await pool.query(
       `INSERT INTO students (
-        id, organization_id, name, document, phone, gender, group_id, group_name, schedule_type,
+        id, organization_id, name, document, phone, gender, birth_date, group_id, group_name, schedule_type,
         notes, email, zip_code, street, neighborhood, city, state, delivery_instructions
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
       RETURNING *`,
       [
         id,
@@ -292,6 +321,7 @@ orgRouter.post('/students', async (req: AuthRequest, res) => {
         document.trim(),
         phone.trim(),
         gender,
+        birthDateCheck.value,
         resolvedGroupId,
         resolvedGroupName,
         cleanScheduleType,
@@ -322,6 +352,7 @@ orgRouter.put('/students/:id', async (req: AuthRequest, res) => {
       document,
       phone,
       gender,
+      birth_date,
       group_id,
       group_name,
       schedule_type,
@@ -346,6 +377,10 @@ orgRouter.put('/students/:id', async (req: AuthRequest, res) => {
     }
     if (!gender || !['Masculino', 'Feminino', 'Outro'].includes(gender)) {
       return res.status(400).json({ error: 'Selecione um Gênero válido (Masculino, Feminino ou Outro).' });
+    }
+    const birthDateCheck = validateStudentBirthDate(birth_date);
+    if ('error' in birthDateCheck) {
+      return res.status(400).json({ error: birthDateCheck.error });
     }
 
     let resolvedGroupId: string | null = group_id || null;
@@ -385,17 +420,18 @@ orgRouter.put('/students/:id', async (req: AuthRequest, res) => {
 
     const result = await pool.query(
       `UPDATE students SET
-        name = $1, document = $2, phone = $3, gender = $4,
-        group_id = $5, group_name = $6, schedule_type = $7, notes = $8, email = $9,
-        zip_code = $10, street = $11, neighborhood = $12, city = $13, state = $14,
-        delivery_instructions = $15, updated_at = NOW()
-       WHERE id = $16 AND organization_id = $17
+        name = $1, document = $2, phone = $3, gender = $4, birth_date = $5,
+        group_id = $6, group_name = $7, schedule_type = $8, notes = $9, email = $10,
+        zip_code = $11, street = $12, neighborhood = $13, city = $14, state = $15,
+        delivery_instructions = $16, updated_at = NOW()
+       WHERE id = $17 AND organization_id = $18
        RETURNING *`,
       [
         name.trim(),
         document.trim(),
         phone.trim(),
         gender,
+        birthDateCheck.value,
         resolvedGroupId,
         resolvedGroupName,
         cleanScheduleType,

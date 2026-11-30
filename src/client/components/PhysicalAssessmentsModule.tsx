@@ -22,15 +22,19 @@ import {
   CIRCUMFERENCE_FIELDS,
   POLLOCK_7_SKINFOLDS,
   SkinfoldKey,
+  calculateCircumferencesSum,
   calculatePollock7,
+  calculateWaistHipRatio,
   formatAssessmentDate,
   getBmiClassification,
   getBodyFatClassification,
+  getWhRClassification,
 } from '../utils/pollock7';
 import {
   exportAssessmentComparisonToPdf,
   exportAssessmentToPdf,
 } from '../utils/exportUtils';
+import { BodyFatPieChart, LeanVsFatBarChart } from './BodyCompositionCharts';
 import { ErrorBox, Modal, btnGhost, btnIcon, btnPrimary, cardCls, inputCls, labelCls } from './ui';
 
 interface PhysicalAssessmentsModuleProps {
@@ -729,6 +733,48 @@ export const PhysicalAssessmentsModule: React.FC<PhysicalAssessmentsModuleProps>
                   </div>
                 </div>
               )}
+
+              {/* RCQ & Soma Perimetria na Prévia */}
+              {(() => {
+                const liveCircSum = calculateCircumferencesSum(form.circumferences);
+                const liveRcq = calculateWaistHipRatio(
+                  form.circumferences.waist_cm,
+                  form.circumferences.hip_cm
+                );
+                const liveRcqClass = liveRcq ? getWhRClassification(form.sex, liveRcq) : null;
+                if (liveCircSum <= 0 && !liveRcq) return null;
+                return (
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-2.5 text-xs">
+                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+                      <div className="text-slate-400 text-[10px] uppercase font-semibold">
+                        Soma Perimetria
+                      </div>
+                      <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
+                        {liveCircSum.toFixed(1)} cm
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+                      <div className="text-slate-400 text-[10px] uppercase font-semibold">
+                        RCQ
+                      </div>
+                      {liveRcq ? (
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                          <span className="text-sm font-bold text-slate-900 dark:text-white">
+                            {liveRcq.toFixed(2)}
+                          </span>
+                          {liveRcqClass && (
+                            <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${liveRcqClass.colorCls}`}>
+                              {liveRcqClass.label}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="text-xs text-slate-400 mt-0.5">Cintura + Quadril</div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </aside>
         </form>
@@ -1224,9 +1270,12 @@ export const PhysicalAssessmentsModule: React.FC<PhysicalAssessmentsModuleProps>
             const a = viewingAssessment;
             const fatClass = getBodyFatClassification(a.sex, a.age, a.body_fat_percent);
             const bmiClass = getBmiClassification(a.bmi);
-            const waist = a.circumferences?.waist_cm;
-            const hip = a.circumferences?.hip_cm;
-            const rcq = waist && hip ? (waist / hip).toFixed(2) : null;
+            const rcq = calculateWaistHipRatio(
+              a.circumferences?.waist_cm,
+              a.circumferences?.hip_cm
+            );
+            const rcqClass = rcq ? getWhRClassification(a.sex, rcq) : null;
+            const circSum = calculateCircumferencesSum(a.circumferences);
             const maxSkinfold = Math.max(
               ...POLLOCK_7_SKINFOLDS.map((s) => Number(a[s.key]) || 0),
               1
@@ -1279,6 +1328,38 @@ export const PhysicalAssessmentsModule: React.FC<PhysicalAssessmentsModuleProps>
                   <span>• Idade: <strong className="text-slate-700 dark:text-slate-200">{a.age} anos</strong></span>
                   <span>• Estatura: <strong className="text-slate-700 dark:text-slate-200">{a.height_cm} cm</strong></span>
                   <span>• Soma 7 Dobras: <strong className="text-slate-700 dark:text-slate-200">{a.sum_skinfolds_mm.toFixed(1)} mm</strong></span>
+                  {circSum > 0 && (
+                    <span>• Soma Perimetria: <strong className="text-slate-700 dark:text-slate-200">{circSum.toFixed(1)} cm</strong></span>
+                  )}
+                  {rcq !== null && (
+                    <span>
+                      • RCQ: <strong className="text-slate-700 dark:text-slate-200">{rcq.toFixed(2)}</strong>
+                      {rcqClass && (
+                        <span className={`ml-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full ${rcqClass.colorCls}`}>
+                          {rcqClass.label}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </div>
+
+                {/* Gráficos de Composição Corporal (Pizza e Barras) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/40 space-y-2">
+                    <h5 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      % de Gordura (Massa Magra vs Gordura)
+                    </h5>
+                    <BodyFatPieChart bodyFatPercent={a.body_fat_percent} />
+                  </div>
+                  <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/40 space-y-2">
+                    <h5 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Massa Magra X Massa Gorda (kg)
+                    </h5>
+                    <LeanVsFatBarChart
+                      leanMassKg={a.lean_mass_kg}
+                      fatMassKg={a.fat_mass_kg}
+                    />
+                  </div>
                 </div>
 
                 {/* 7 Dobras Cutâneas */}
@@ -1315,15 +1396,23 @@ export const PhysicalAssessmentsModule: React.FC<PhysicalAssessmentsModuleProps>
                 {/* Perimetria se houver */}
                 {Object.keys(a.circumferences || {}).length > 0 && (
                   <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <h5 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                         Perimetria (cm)
                       </h5>
-                      {rcq && (
-                        <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                          RCQ (Cintura/Quadril): <strong>{rcq}</strong>
-                        </span>
-                      )}
+                      <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        {circSum > 0 && (
+                          <span>
+                            Soma Perimetria: <strong>{circSum.toFixed(1)} cm</strong>
+                          </span>
+                        )}
+                        {rcq !== null && (
+                          <span>
+                            RCQ: <strong>{rcq.toFixed(2)}</strong>
+                            {rcqClass && ` (${rcqClass.label})`}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {CIRCUMFERENCE_FIELDS.map((cf) => {

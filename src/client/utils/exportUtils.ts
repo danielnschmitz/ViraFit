@@ -3,9 +3,12 @@ import { PhysicalAssessment, Student } from '../api';
 import {
   CIRCUMFERENCE_FIELDS,
   POLLOCK_7_SKINFOLDS,
+  calculateCircumferencesSum,
+  calculateWaistHipRatio,
   formatAssessmentDate,
   getBmiClassification,
   getBodyFatClassification,
+  getWhRClassification,
 } from './pollock7';
 
 function sanitizeFilename(name: string): string {
@@ -182,13 +185,25 @@ export function exportAssessmentToPdf(
     y = checkPageBreak(doc, y, 45);
     y = drawSectionTitle(doc, 'Perimetria / Circunferências (cm)', y);
 
-    const waist = assessment.circumferences?.waist_cm;
-    const hip = assessment.circumferences?.hip_cm;
-    if (waist && hip) {
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.5);
-      doc.setTextColor(16, 185, 129);
-      doc.text(`Relação Cintura/Quadril (RCQ): ${(waist / hip).toFixed(2)}`, 14, y);
+    const circSum = calculateCircumferencesSum(assessment.circumferences);
+    const rcq = calculateWaistHipRatio(
+      assessment.circumferences?.waist_cm,
+      assessment.circumferences?.hip_cm
+    );
+    const rcqClass = rcq ? getWhRClassification(assessment.sex, rcq) : null;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(16, 185, 129);
+    const summaryParts: string[] = [];
+    if (circSum > 0) summaryParts.push(`Soma da Perimetria: ${circSum.toFixed(1)} cm`);
+    if (rcq !== null) {
+      summaryParts.push(
+        `RCQ (Cintura/Quadril): ${rcq.toFixed(2)}${rcqClass ? ` (${rcqClass.label})` : ''}`
+      );
+    }
+    if (summaryParts.length > 0) {
+      doc.text(summaryParts.join('   •   '), 14, y);
       y += 6;
     }
 

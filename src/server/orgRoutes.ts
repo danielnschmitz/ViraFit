@@ -2485,10 +2485,12 @@ function toPositiveNum(val: unknown): number | null {
 function sanitizeCircumferences(raw: unknown): Record<string, number> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const allowedKeys = [
-    'waist_cm',
-    'hip_cm',
-    'abdomen_cm',
+    'neck_cm',
+    'shoulders_cm',
     'chest_cm',
+    'waist_cm',
+    'abdomen_cm',
+    'hip_cm',
     'arm_right_cm',
     'arm_left_cm',
     'thigh_right_cm',

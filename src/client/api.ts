@@ -268,6 +268,8 @@ export interface AttendanceSession {
 }
 
 export interface AssessmentCircumferences {
+  neck_cm?: number;
+  shoulders_cm?: number;
   waist_cm?: number;
   hip_cm?: number;
   abdomen_cm?: number;

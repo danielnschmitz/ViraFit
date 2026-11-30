@@ -26,6 +26,7 @@ import {
   exportAssessmentComparisonToPdf,
   exportSvgChartToPng,
 } from '../utils/exportUtils';
+import { BodyFatPieChart, LeanVsFatBarChart } from './BodyCompositionCharts';
 import { LoadingState, btnGhost, cardCls, inputCls, labelCls } from './ui';
 
 interface StudentDashboardsModuleProps {
@@ -267,6 +268,8 @@ export const StudentDashboardsModule: React.FC<StudentDashboardsModuleProps> = (
 
   // Refs para exportação PNG
   const assessmentSvgRef = useRef<SVGSVGElement | null>(null);
+  const pieSvgRef = useRef<SVGSVGElement | null>(null);
+  const barSvgRef = useRef<SVGSVGElement | null>(null);
   const weightSvgRef = useRef<SVGSVGElement | null>(null);
   const bmiSvgRef = useRef<SVGSVGElement | null>(null);
   const equipmentSvgRef = useRef<SVGSVGElement | null>(null);
@@ -472,6 +475,76 @@ export const StudentDashboardsModule: React.FC<StudentDashboardsModuleProps> = (
               />
             )}
           </div>
+
+          {/* Gráficos da Última Avaliação: Pizza (% Gordura) e Barras (Massa Magra x Massa Gorda) */}
+          {latestAssessment && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className={`${cardCls} p-4 sm:p-5 space-y-3`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-bold text-sm text-slate-900 dark:text-white">
+                      % de Gordura (Massa Magra vs Gordura)
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      Avaliação de {formatAssessmentDate(latestAssessment.assessment_date)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleExportPng(
+                        pieSvgRef,
+                        '% de Gordura: Massa Magra vs Gordura',
+                        `Aluno: ${student.name} • Avaliação ${formatAssessmentDate(latestAssessment.assessment_date)}`,
+                        `composicao_pizza_${student.name}`
+                      )
+                    }
+                    className={`${btnGhost} border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs`}
+                  >
+                    <ImageDown className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    Exportar PNG
+                  </button>
+                </div>
+                <BodyFatPieChart
+                  svgRef={pieSvgRef}
+                  bodyFatPercent={latestAssessment.body_fat_percent}
+                />
+              </div>
+
+              <div className={`${cardCls} p-4 sm:p-5 space-y-3`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-bold text-sm text-slate-900 dark:text-white">
+                      Massa Magra X Massa Gorda (kg)
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      Avaliação de {formatAssessmentDate(latestAssessment.assessment_date)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleExportPng(
+                        barSvgRef,
+                        'Massa Magra X Massa Gorda (kg)',
+                        `Aluno: ${student.name} • Avaliação ${formatAssessmentDate(latestAssessment.assessment_date)}`,
+                        `massa_magra_vs_gorda_${student.name}`
+                      )
+                    }
+                    className={`${btnGhost} border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs`}
+                  >
+                    <ImageDown className="w-3.5 h-3.5 text-sky-500" />
+                    Exportar PNG
+                  </button>
+                </div>
+                <LeanVsFatBarChart
+                  svgRef={barSvgRef}
+                  leanMassKg={latestAssessment.lean_mass_kg}
+                  fatMassKg={latestAssessment.fat_mass_kg}
+                />
+              </div>
+            </div>
+          )}
 
           {/* Comparação entre duas avaliações */}
           {assessments.length >= 2 && (

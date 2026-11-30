@@ -75,6 +75,8 @@ export interface CircumferenceMeta {
 }
 
 export const CIRCUMFERENCE_FIELDS: CircumferenceMeta[] = [
+  { key: 'neck_cm', label: 'Pescoço (cm)', shortLabel: 'Pescoço' },
+  { key: 'shoulders_cm', label: 'Ombros (cm)', shortLabel: 'Ombros' },
   { key: 'chest_cm', label: 'Tórax / Peito (cm)', shortLabel: 'Tórax' },
   { key: 'waist_cm', label: 'Cintura (cm)', shortLabel: 'Cintura' },
   { key: 'abdomen_cm', label: 'Abdômen (cm)', shortLabel: 'Abdômen' },
@@ -296,4 +298,53 @@ export function formatAssessmentDate(dateStr?: string | null): string {
   const parts = dateStr.split('-');
   if (parts.length !== 3) return dateStr;
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+export function calculateWaistHipRatio(
+  waistCm?: number | string | null,
+  hipCm?: number | string | null
+): number | null {
+  const w = Number(waistCm);
+  const h = Number(hipCm);
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
+  return Number((w / h).toFixed(2));
+}
+
+export function getWhRClassification(
+  sex: 'Masculino' | 'Feminino',
+  rcq: number
+): { label: string; colorCls: string } {
+  const isLow = sex === 'Masculino' ? rcq < 0.9 : rcq < 0.8;
+  const isModerate = sex === 'Masculino' ? rcq < 1.0 : rcq < 0.85;
+
+  if (isLow) {
+    return {
+      label: 'Baixo Risco',
+      colorCls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
+    };
+  }
+  if (isModerate) {
+    return {
+      label: 'Risco Moderado',
+      colorCls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
+    };
+  }
+  return {
+    label: 'Risco Alto',
+    colorCls: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300',
+  };
+}
+
+export function calculateCircumferencesSum(
+  circumferences?: AssessmentCircumferences | Record<string, unknown> | null
+): number {
+  if (!circumferences) return 0;
+  let total = 0;
+  for (const field of CIRCUMFERENCE_FIELDS) {
+    const val = Number((circumferences as Record<string, unknown>)[field.key]);
+    if (Number.isFinite(val) && val > 0) {
+      total += val;
+    }
+  }
+  return Number(total.toFixed(1));
 }
